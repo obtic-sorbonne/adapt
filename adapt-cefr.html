@@ -18,6 +18,7 @@ button,input,textarea,select{font-family:inherit;font-size:13px}
 .brand:hover{color:var(--accent)}
 nav{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .nav{padding:8px 12px;border-radius:8px;border:1px solid transparent;background:none;cursor:pointer;color:var(--muted);font-size:14px;font-weight:500;line-height:20px}
+.nav:disabled{opacity:.4;cursor:not-allowed}
 .nav.on{background:var(--card);border-color:var(--line);color:var(--ink)}
 .nav .n{display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;background:var(--chip);color:var(--ink2);font-size:12px;margin-right:6px}
 .nav.on .n{background:var(--accent);color:#fff}
@@ -35,6 +36,7 @@ h1{margin:0;font-size:22px;font-weight:600}h2{margin:0;font-size:15px;font-weigh
 .btn.outline{border-color:var(--accent);color:var(--accent)}
 .btn:disabled{background:#EFEEEA;border-color:#E2E0D8;color:#9B9890;cursor:not-allowed}
 .opt{min-width:38px;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:#fff;color:var(--ink2);cursor:pointer;font-weight:500}
+.lvltag{display:inline-flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--chip);color:var(--ink);font-weight:600;font-size:13px;margin-right:4px;cursor:default;user-select:none}
 .opt.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .opt:disabled{cursor:default}.opt:disabled:not(.on){color:#9B9890}
 .small{height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:#fff;cursor:pointer;font-size:12px}
@@ -73,8 +75,14 @@ textarea.edit{resize:none;display:block;width:100%;font-size:13px;line-height:1.
 details summary{cursor:pointer;font-size:12px;color:var(--muted)}
 .checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:6px;font-size:12px}
 .empty{text-align:center;padding:48px 16px;color:var(--muted)}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line2);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle;margin-left:6px;flex:none}
+.busyline{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:150px;transition:opacity .3s}.busyline .spin{width:11px;height:11px;border-width:1.5px;margin:0;border-color:var(--line);border-top-color:var(--muted)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.thsort{background:none;border:none;padding:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:4px;align-items:center;white-space:nowrap}
+.thsort:hover{color:var(--ink)}
+.thsort .ar{font-size:10px;color:var(--muted);width:10px;display:inline-block}
 @media (max-width:900px){.cols,.cols.two,.cols.three,.cols.open{grid-template-columns:minmax(0,1fr)!important}.mid{opacity:1;visibility:visible}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:minmax(0,1fr)}}
-@media (prefers-reduced-motion:reduce){.cols,.mid{transition:none}}
+@media (prefers-reduced-motion:reduce){.cols,.mid{transition:none}.spin{animation-duration:2.4s}}
 </style>
 </head>
 <body>
@@ -117,8 +125,13 @@ const SAMPLE = {
   }
 };
 const THEMES = ['Environnement', 'Logement', 'Travail', 'Santé', 'Voyages', 'Éducation', 'Culture', 'Technologies'];
+const AUDIENCES = ['Adultes', 'Adolescents', 'Étudiants', 'Professionnels', 'Migrants', 'Seniors'];
 const TYPES = ["Texte d'opinion", 'Courriel personnel', 'Article', 'Témoignage', 'Récit', 'Compte rendu', 'Lettre formelle'];
-const BRIEFS = [['Environnement', "Texte d'opinion", 'Un habitant écrit au journal local pour défendre un centre-ville sans voitures.'], ['Logement', 'Courriel personnel', 'Une étudiante écrit à une amie pour raconter son emménagement en colocation.'], ['Travail', 'Témoignage', 'Un employé raconte à un magazine sa première semaine dans un nouveau poste.']];
+const BRIEFS = [['Environnement', "Texte d'opinion", 'Un habitant écrit au journal local pour défendre un centre-ville sans voitures.', 'Adultes'],
+  ['Logement', 'Courriel personnel', 'Une étudiante écrit à une amie pour raconter son emménagement en colocation.', 'Étudiants'],
+  ['Travail', 'Témoignage', 'Un employé raconte à un magazine sa première semaine dans un nouveau poste.', 'Professionnels'],
+  ['Éducation', 'Article', 'Un journal de lycée présente le nouveau club de théâtre de l\'établissement.', 'Adolescents'],
+  ['Santé', 'Courriel personnel', 'Une personne arrivée récemment dans la ville écrit à une association pour savoir comment trouver un médecin.', 'Migrants']];
 const ERRORS = ['Vocabulary too hard', 'Structure too complex', 'Information lost', 'Addition', 'Misinterpretation', 'Unnatural text', 'Coherence break', 'Presented as real (generation)'];
 const REGISTERS = ['Informal', 'Neutral', 'Formal', 'Literary'];
 const JUDGE = 'Claude';
@@ -137,16 +150,17 @@ const DEFAULT_MODELS = [
   { role: 'Generator', model: 'Qwen', providerType: 'openrouter', modelId: '' },
   { role: 'Judge', model: 'Claude', providerType: 'openrouter', modelId: '' }];
 function fixSettings(st) {
-  st.models = (st.models || JSON.parse(JSON.stringify(DEFAULT_MODELS))).filter(m => m.role !== 'Reserve').map((m, i) => Object.assign({}, DEFAULT_MODELS[i] || {}, { role: m.role, model: m.model, providerType: m.providerType || (DEFAULT_MODELS[i] || {}).providerType || 'openrouter', modelId: m.modelId || m.version || '', priceIn: m.priceIn || '', priceOut: m.priceOut || '', priceAuto: !!m.priceAuto }));
+  st.models = (st.models || JSON.parse(JSON.stringify(DEFAULT_MODELS))).filter(m => m.role !== 'Reserve').map((m, i) => Object.assign({}, DEFAULT_MODELS[i] || {}, { role: m.role, model: m.model, providerType: m.providerType || (DEFAULT_MODELS[i] || {}).providerType || 'openrouter', modelId: m.modelId || m.version || '', priceIn: m.priceIn || '', priceOut: m.priceOut || '', priceAuto: !!m.priceAuto, serverUrl: m.serverUrl || '' }));
   if (typeof st.temperature !== 'number') st.temperature = 0.7;
+  if (typeof st.repeatPenalty !== 'number') st.repeatPenalty = 1.1;
   if (!st.role) st.role = 'admin';
   if (!st.batchSeq) st.batchSeq = 0;
   if (!st.installId) st.installId = Math.random().toString(36).slice(2, 8);
   return st;
 }
 function uiDefaults() {
-  return { view: 'home', current: null, homeTab: 'all', newMode: null, toast: '', err: '', yourErr: '', formErr: '', animate: false, confirmWipe: false, confirmDel: null, judging: {}, judgeErr: {},
-    file: null, theme: BRIEFS[0][0], themeOther: '', type: BRIEFS[0][1], typeOther: '', situation: BRIEFS[0][2], brief: 0, level: null, srcLevel: 'C1', srcLevelSource: 'given', estimating: false, estimate: null, pair: 'Auto', busy: false, testMsg: {} };
+  return { view: 'home', current: null, homeTab: 'all', newMode: null, toast: '', err: '', yourErr: '', formErr: '', animate: false, confirmWipe: false, confirmDel: null, pModal: null, sort: {}, confirmForget: false, cfgMsg: '', cfgErr: false, judging: {}, judgeErr: {},
+    file: null, theme: BRIEFS[0][0], themeOther: '', type: BRIEFS[0][1], typeOther: '', audience: AUDIENCES[0], audienceOther: '', situation: BRIEFS[0][2], brief: 0, level: null, srcLevel: 'C1', srcLevelSource: 'given', estimating: false, estimate: null, pair: 'Auto', busy: false, testMsg: {} };
 }
 function seedDemo() {
   S.seq = 10; S.tasks = [];
@@ -204,6 +218,7 @@ async function boot() {
   const d = await loadData();
   if (d && d.schema) { applyData(d); if (S.settings.roleChosen === undefined) S.settings.roleChosen = true; } /* existing installations keep their role */
   else S.settings.roleChosen = false;
+  S.tasks = S.tasks.filter(t => t.status !== 'generating'); /* generation interrupted by a reload */
   if (!S.settings.demoRemoved) { S.tasks = S.tasks.filter(t => !(t.simulated && t.id >= 11 && t.id <= 14)); S.settings.demoRemoved = true; } /* drop the four demo tasks of earlier versions, once */
   render();
 }
@@ -228,7 +243,7 @@ function corpusJsonl() {
     origin: t.mode === 'Adapt' ? 'authentic_adaptation' : 'synthetic',
     source_level: t.srcLevel === 'Unknown' ? null : t.srcLevel || null, source_level_source: t.srcLevelSource || (t.srcLevel ? 'given' : null), source_level_estimate: t.srcEstimate ? { level: t.srcEstimate.level, reason: t.srcEstimate.reason, model: t.srcEstimate.model, prompt_version: t.srcEstimate.promptVersion || null, profile_version: t.srcEstimate.profileVersion || null, prompt: t.srcEstimate.prompt || null } : null, target_level: t.level, direction: t.dir,
     source_or_brief: t.src, source_file: t.sourceFile || null,
-    final_text: a.your, versions: { A: { model: t.A.model, model_id: t.A.modelId || null, text: t.A.text, log: t.A.log ? Object.assign({}, t.A.log, { raw: undefined }) : null }, B: { model: t.B.model, model_id: t.B.modelId || null, text: t.B.text, log: t.B.log ? Object.assign({}, t.B.log, { raw: undefined }) : null } },
+    final_text: a.your, versions: { A: { model: t.A.model, model_id: t.A.modelId || null, text: t.A.text, log: t.A.log ? Object.assign({}, t.A.log, { raw: undefined }) : null }, B: t.single ? null : { model: t.B.model, model_id: t.B.modelId || null, text: t.B.text, log: t.B.log ? Object.assign({}, t.B.log, { raw: undefined }) : null } }, single_version: !!t.single,
     prompt: t.prompt || null, prompt_version: t.promptVersion || null, profile_version: t.profileVersion || null,
     evaluation: { annotator: a.annotator, ratings: a.ev.r, best: a.ev.best, best_overridden: !!a.ev.bestManual, blind: a.ev.blind !== false, why: a.ev.why || null, validated_at: a.ev.validatedAt || null },
     judge: t.judge ? { model: t.judge.model, version: t.judge.version, A: t.judge.A, B: t.judge.B, best: t.judge.best, consistent: t.judge.consistent, reasons: t.judge.runs.map(r => r.order + ': ' + r.reason) } : t.judgePick ? { model: JUDGE, simulated: true, A: { level: t.A.judgeLevel, dir: t.A.judgeDir }, B: { level: t.B.judgeLevel, dir: t.B.judgeDir }, best: t.judgePick } : null,
@@ -287,11 +302,11 @@ function profileCard() {
     <div class="row" style="gap:6px" role="group" aria-label="Level to edit">${LEVELS.map(l => `<button class="opt ${lv === l ? 'on' : ''}" aria-pressed="${lv === l}" data-proflv="${l}">${l}</button>`).join('')}</div>
     <div class="grid3" style="grid-template-columns:repeat(5,minmax(0,1fr))">${PROF_NUM.map(([k, label]) => `<label class="f">${label}<input type="number" min="1" data-prof="${k}" value="${profGet(P, k, L)}" ${ro} style="height:36px"></label>`).join('')}</div>
     ${PROF_TXT.map(([k, label]) => `<label class="f">${label}<textarea data-prof="${k}" rows="2" ${ro} style="font-size:13px;line-height:1.5;padding:8px;border:1px solid var(--line2);border-radius:8px;resize:vertical">${esc(profGet(P, k, L))}</textarea></label>`).join('')}
-    ${isAdmin() ? `<div class="row">${S.profErr ? `<span class="err">${esc(S.profErr)}</span>` : ''}
-      <button class="btn primary" data-profsave="1" ${changed ? '' : 'disabled'}>Save as new version</button>
-      <button class="btn" data-profdiscard="1" ${changed ? '' : 'disabled'}>Discard changes</button>
-      <button class="btn" data-profreset="1" ${isDefault && !changed ? 'disabled' : ''}>Back to default</button></div>` : ''}
-    ${isAdmin() && hist.length ? `<span class="muted" style="font-size:12px">History: ${hist.map(h => `${h.version} (${h.date.slice(0, 10)})`).join(' · ')}</span>` : ''}</div></details>`;
+    <div class="row">${S.profErr ? `<span class="err">${esc(S.profErr)}</span>` : ''}
+      <button class="btn primary" data-profsave="1" ${changed && isAdmin() ? '' : 'disabled'}>Save as new version</button>
+      <button class="btn" data-profdiscard="1" ${changed && isAdmin() ? '' : 'disabled'}>Discard changes</button>
+      <button class="btn" data-profreset="1" ${(isDefault && !changed) || !isAdmin() ? 'disabled' : ''}>Back to default</button></div>
+    ${hist.length ? `<span class="muted" style="font-size:12px">History: ${hist.map(h => `${h.version} (${h.date.slice(0, 10)})`).join(' · ')}</span>` : ''}</div></details>`;
 }
 function saveProfiles(D) {
   for (const l of LEVELS) { const P = D[l];
@@ -313,7 +328,7 @@ function countsChips(text, T) {
   return [[w + ' words', w >= T.min && w <= T.max ? 1 : 0], [a + ' / sentence', s > 0 && a <= T.avg ? 1 : 0], [p + (p === 1 ? ' paragraph' : ' paragraphs'), p >= T.pmin && p <= T.pmax ? 1 : 0], [c + (c === 1 ? ' connector' : ' connectors'), c >= 1 ? 1 : 0]];
 }
 /* Prompt templates: editable in Settings, versioned. {variables} are filled from the target level profile and the task. */
-const PROMPT_VARS = ['level', 'source_level', 'direction', 'source', 'words_min', 'words_max', 'paragraphs_min', 'paragraphs_max', 'vocabulary', 'grammar', 'sentence_avg', 'register', 'connectors', 'avoid', 'theme', 'text_type', 'situation', 'language', 'profiles', 'text'];
+const PROMPT_VARS = ['level', 'source_level', 'direction', 'source', 'words_min', 'words_max', 'paragraphs_min', 'paragraphs_max', 'vocabulary', 'grammar', 'sentence_avg', 'register', 'connectors', 'avoid', 'theme', 'text_type', 'audience', 'situation', 'language', 'profiles', 'text'];
 const PROMPT_FIELDS = [['system', 'System message'], ['adapt', 'Adaptation (load a text)'], ['simplify', '{direction} when simplifying'], ['enrich', '{direction} when complexifying'], ['neutral', '{direction} when adapting (source level unknown or equal to the target)'], ['generate', 'Generation (brief)'], ['estimate_system', 'Level estimate: system message'], ['estimate', 'Level estimate (Unknown? Estimate with the LLM)']];
 const DEFAULT_PROMPTS = {
   French: {
@@ -322,7 +337,7 @@ const DEFAULT_PROMPTS = {
     simplify: "Le texte source est plus complexe que le niveau visé : simplifie-le. Si la longueur l'exige, garde l'essentiel. Ne contredis jamais le texte source.",
     enrich: "Le texte source est plus simple que le niveau visé : enrichis-le. Tu peux ajouter des explications, des exemples, des reformulations, des transitions, mais aucun fait nouveau : ni nom, ni chiffre, ni date, ni événement, ni citation absents du texte source.",
     neutral: "Ajuste le texte source au niveau visé et à son profil : simplifie-le s'il est plus complexe, enrichis-le s'il est plus simple, et respecte la longueur, les paragraphes et les connecteurs indiqués. Pour enrichir, tu peux ajouter des explications, des exemples, des reformulations, des transitions, mais aucun fait nouveau : ni nom, ni chiffre, ni date, ni événement, ni citation absents du texte source. Ne contredis jamais le texte source.",
-    generate: "Rédige un texte original en français, de niveau {level} du CECR.\nType de texte : {text_type}. Thème : {theme}.\nSituation : {situation}\nLes personnes, lieux et chiffres sont inventés ; rien n'est présenté comme un fait réel.\nLongueur : {words_min} à {words_max} mots, en {paragraphs_min} à {paragraphs_max} paragraphes séparés par une ligne vide.\nVocabulaire : {vocabulary}.\nGrammaire : {grammar}.\nPhrases d'environ {sentence_avg} mots en moyenne au plus.\nRegistre : {register}. Connecteurs à privilégier : {connectors}.\nÀ éviter : {avoid}.\n\nRéponds uniquement par le texte, en texte brut, sans titre ni commentaire.",
+    generate: "Rédige un texte original en français, de niveau {level} du CECR.\nType de texte : {text_type}. Thème : {theme}.\nPublic : {audience}.\nSituation : {situation}\nLes personnes, lieux et chiffres sont inventés ; rien n'est présenté comme un fait réel.\nLongueur : {words_min} à {words_max} mots, en {paragraphs_min} à {paragraphs_max} paragraphes séparés par une ligne vide.\nVocabulaire : {vocabulary}.\nGrammaire : {grammar}.\nPhrases d'environ {sentence_avg} mots en moyenne au plus.\nRegistre : {register}. Connecteurs à privilégier : {connectors}.\nÀ éviter : {avoid}.\n\nRéponds uniquement par le texte, en texte brut, sans titre ni commentaire.",
     estimate_system: 'You are an expert in CEFR level assessment of reading texts for learners of a foreign language. Reply with JSON only, no other text.',
     estimate: "Estimate the CEFR level (A1 to C2) of the {language} text below, as a reading text for learners of {language} as a foreign language. Use the level profiles below as the reference: compare the text with each profile (vocabulary, grammar, sentence length, paragraphs, connectors, register) and choose the closest level. Length alone does not decide the level.\n\nLevel profiles:\n{profiles}\n\nText:\n<<<\n{text}\n>>>\n\nJSON format: {\"level\": \"A1\" | \"A2\" | \"B1\" | \"B2\" | \"C1\" | \"C2\", \"reason\": \"one short sentence\"}"
   },
@@ -332,7 +347,7 @@ const DEFAULT_PROMPTS = {
     simplify: 'The source text is harder than the target level: simplify it. If the length requires it, keep the essentials. Never contradict the source text.',
     enrich: 'The source text is easier than the target level: enrich it. You may add explanations, examples, rephrasing and transitions, but no new facts: no names, figures, dates, events or quotes absent from the source.',
     neutral: 'Fit the source text to the target level and its profile: simplify it if it is harder, enrich it if it is easier, and follow the length, paragraphs and connectors given. When enriching, you may add explanations, examples, rephrasing and transitions, but no new facts: no names, figures, dates, events or quotes absent from the source. Never contradict the source text.',
-    generate: 'Write an original text in English at CEFR level {level}.\nText type: {text_type}. Theme: {theme}.\nSituation: {situation}\nPeople, places and figures are invented; nothing is presented as a real fact.\nLength: {words_min} to {words_max} words, in {paragraphs_min} to {paragraphs_max} paragraphs separated by a blank line.\nVocabulary: {vocabulary}.\nGrammar: {grammar}.\nSentences of about {sentence_avg} words on average at most.\nRegister: {register}. Preferred connectors: {connectors}.\nAvoid: {avoid}.\n\nReply with the text only, as plain text, with no title or comment.',
+    generate: 'Write an original text in English at CEFR level {level}.\nText type: {text_type}. Theme: {theme}.\nAudience: {audience}.\nSituation: {situation}\nPeople, places and figures are invented; nothing is presented as a real fact.\nLength: {words_min} to {words_max} words, in {paragraphs_min} to {paragraphs_max} paragraphs separated by a blank line.\nVocabulary: {vocabulary}.\nGrammar: {grammar}.\nSentences of about {sentence_avg} words on average at most.\nRegister: {register}. Preferred connectors: {connectors}.\nAvoid: {avoid}.\n\nReply with the text only, as plain text, with no title or comment.',
     estimate_system: 'You are an expert in CEFR level assessment of reading texts for learners of a foreign language. Reply with JSON only, no other text.',
     estimate: "Estimate the CEFR level (A1 to C2) of the {language} text below, as a reading text for learners of {language} as a foreign language. Use the level profiles below as the reference: compare the text with each profile (vocabulary, grammar, sentence length, paragraphs, connectors, register) and choose the closest level. Length alone does not decide the level.\n\nLevel profiles:\n{profiles}\n\nText:\n<<<\n{text}\n>>>\n\nJSON format: {\"level\": \"A1\" | \"A2\" | \"B1\" | \"B2\" | \"C1\" | \"C2\", \"reason\": \"one short sentence\"}"
   }
@@ -351,7 +366,7 @@ function buildPrompt(spec) {
     vars.direction = fillPrompt(dir === 'simplification' ? T.simplify : dir === 'complexification' ? T.enrich : T.neutral, vars); vars.source = spec.source;
     user = fillPrompt(T.adapt, vars);
   } else {
-    Object.assign(vars, { theme: spec.brief.theme, text_type: spec.brief.type, situation: spec.brief.situation });
+    Object.assign(vars, { theme: spec.brief.theme, text_type: spec.brief.type, audience: spec.brief.audience || '', situation: spec.brief.situation });
     user = fillPrompt(T.generate, vars);
   }
   return { system: fillPrompt(T.system, vars), user, version: promptVersion() };
@@ -361,15 +376,15 @@ function promptCard() {
   const changed = PROMPT_FIELDS.some(([k]) => D[k] !== currentPrompts()[k]);
   const isDefault = PROMPT_FIELDS.every(([k]) => currentPrompts()[k] === DEFAULT_PROMPTS[S.settings.language][k]);
   const hist = (S.settings.promptHistory || []).filter(h => h.language === S.settings.language);
-  return `<details class="card" ${S.promptOpen ? 'open' : ''} id="promptBox"><summary style="cursor:pointer"><h2 style="display:inline">Prompt</h2> <span class="chip">${promptVersion()}</span> <span class="muted">${S.settings.language} · ${isDefault ? 'default' : 'edited'}${changed ? ' · unsaved changes' : ''}</span></summary>
+  return `<details class="card" ${S.promptOpen ? 'open' : ''} id="promptBox"><summary style="cursor:pointer"><h2 style="display:inline">Prompt</h2> <span class="chip">${promptVersion()}</span> <span class="muted">${S.settings.language} · ${!isAdmin() ? 'read only' : (isDefault ? 'default' : 'edited') + (changed ? ' · unsaved changes' : '')}</span></summary>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
     <span class="muted" style="font-size:13px">Same prompt for both generators. Each saved change creates a new version, logged with every text generated. Calibrate on a few texts, then keep one version for the whole corpus.</span>
     <span class="muted" style="font-size:12px">Variables: ${PROMPT_VARS.map(v => '<code>{' + v + '}</code>').join(' ')}</span>
-    ${PROMPT_FIELDS.map(([k, label]) => `<label class="f">${label}<textarea data-pf="${k}" rows="${k === 'adapt' || k === 'generate' || k === 'estimate' ? 12 : 3}" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;padding:8px;border:1px solid var(--line2);border-radius:8px;resize:vertical">${esc(D[k])}</textarea></label>`).join('')}
+    ${PROMPT_FIELDS.map(([k, label]) => `<label class="f">${label}<textarea data-pf="${k}" ${isAdmin() ? '' : 'readonly'} rows="${k === 'adapt' || k === 'generate' || k === 'estimate' ? 12 : 3}" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;padding:8px;border:1px solid var(--line2);border-radius:8px;resize:vertical">${esc(D[k])}</textarea></label>`).join('')}
     <div class="row">${S.promptErr ? `<span class="err">${esc(S.promptErr)}</span>` : ''}
-      <button class="btn primary" data-psave="1" ${changed ? '' : 'disabled'}>Save as new version</button>
-      <button class="btn" data-pdiscard="1" ${changed ? '' : 'disabled'}>Discard changes</button>
-      <button class="btn" data-preset="1" ${isDefault && !changed ? 'disabled' : ''}>Back to default</button></div>
+      <button class="btn primary" data-psave="1" ${changed && isAdmin() ? '' : 'disabled'}>Save as new version</button>
+      <button class="btn" data-pdiscard="1" ${changed && isAdmin() ? '' : 'disabled'}>Discard changes</button>
+      <button class="btn" data-preset="1" ${(isDefault && !changed) || !isAdmin() ? 'disabled' : ''}>Back to default</button></div>
     ${hist.length ? `<span class="muted" style="font-size:12px">History: ${hist.map(h => `${h.version} (${h.date.slice(0, 10)})`).join(' · ')}</span>` : ''}</div></details>`;
 }
 function savePrompts(T) {
@@ -403,11 +418,11 @@ async function callModel(m, system, user, opts) {
     headers['x-api-key'] = key; headers['anthropic-version'] = '2023-06-01'; headers['anthropic-dangerous-direct-browser-access'] = 'true';
     body = { model: m.modelId, temperature, max_tokens: opts.maxTokens || 16000, system, messages: [{ role: 'user', content: user }] };
   } else {
-    body = { model: m.modelId, stream: false, options: { temperature, seed }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+    body = { model: m.modelId, stream: false, options: Object.assign({ temperature, seed }, typeof opts.repeatPenalty === 'number' ? { repeat_penalty: opts.repeatPenalty } : {}), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
   }
   const t0 = performance.now();
   let res;
-  try { res = await fetch(P.url, { method: 'POST', headers, body: JSON.stringify(body) }); }
+  try { res = await fetch(m.serverUrl || P.url, { method: 'POST', headers, body: JSON.stringify(body) }); }
   catch (e) { throw new Error(P.kind === 'ollama' ? 'cannot reach Ollama (is it running with OLLAMA_ORIGINS=*?)' : 'network or CORS error (the browser could not reach ' + P.label + ')'); }
   const raw = await res.text(); let data = null; try { data = JSON.parse(raw); } catch (e) { /* not JSON */ }
   if (!res.ok) throw new Error(`HTTP ${res.status}: ` + ((data && (data.error && (data.error.message || data.error) || data.message)) || raw.slice(0, 200)));
@@ -432,6 +447,15 @@ function costOf(m, usage) {
 }
 const sumCosts = list => { const v = list.filter(c => c && c.usd !== null && c.usd !== undefined); return { usd: v.length ? v.reduce((a, c) => a + c.usd, 0) : null, kind: !v.length ? 'unknown' : v.every(c => c.kind === 'charged' || c.kind === 'local') ? 'charged' : 'estimated', missing: list.filter(c => !c || c.usd === null || c.usd === undefined).length }; };
 const fmtUsd = x => x === null || x === undefined ? '—' : '$' + (x < 0.01 ? x.toFixed(5) : x.toFixed(3));
+/* Processing times of one text, in seconds: each generation, the judge (all its calls), and the whole text (generations run in parallel, judge calls one after the other). */
+function taskTimes(t) {
+  const s = ms => typeof ms === 'number' ? ms / 1000 : null;
+  const A = t.A && t.A.log ? s(t.A.log.latencyMs) : null, B = t.B && t.B.log ? s(t.B.log.latencyMs) : null;
+  const jl = t.judge ? (t.judge.runs || []).map(r => r.latencyMs).concat(Object.values(t.judge.finals || {}).map(f => f.latencyMs)).filter(x => typeof x === 'number') : [];
+  const judge = jl.length ? jl.reduce((a, x) => a + x, 0) / 1000 : null;
+  const gen = typeof t.genMs === 'number' ? t.genMs / 1000 : A !== null || B !== null ? Math.max(A || 0, B || 0) : null;
+  return { A, B, judge, judgeCalls: jl.map(x => x / 1000), total: gen === null ? null : gen + (judge || 0) };
+}
 /* Costs of one text: both generations, the LLM judge (both readings and the final versions) and the source-level estimate. */
 function taskCosts(t) {
   const gen = ['A', 'B'].map(v => t[v] && t[v].log && t[v].log.cost).filter(Boolean);
@@ -463,7 +487,9 @@ function genName(m) {
 const readyGenerators = () => S.settings.models.filter(m => m.role === 'Generator' && m.modelId && (m.providerType === 'ollama' || S.keys[m.model]));
 function pickPair(choice) {
   const gens = readyGenerators();
-  if (gens.length < 2) return null;
+  if (!gens.length) return null;
+  if (choice && / only \(no B\)$/.test(choice)) { const g = gens.find(x => genName(x) + ' only (no B)' === choice); if (g) return [g]; }
+  if (gens.length === 1) return [gens[0]]; /* a single ready generator: version A only */
   let pair;
   if (choice && choice !== 'Auto') pair = choice.split(' vs ').map(n => gens.find(g => genName(g) === n)).filter(Boolean);
   if (!pair || pair.length !== 2) {
@@ -478,30 +504,33 @@ function pickPair(choice) {
   const [x, y] = pair, ax = inA(genName(x)), ay = inA(genName(y));
   return ax < ay ? [x, y] : ay < ax ? [y, x] : (Math.random() < 0.5 ? [x, y] : [y, x]);
 }
-async function generateTask(spec) {
-  const pair = pickPair(S.pair);
-  if (!pair) throw new Error('Set up at least two generators (model ID and API key) in Settings.');
-  const prompt = buildPrompt(spec), temperature = S.settings.temperature, date = new Date().toISOString();
-  const runs = await Promise.allSettled(pair.map(m => { const seed = Math.floor(Math.random() * 1e9); return callModel(m, prompt.system, prompt.user, { temperature, seed }).then(r => Object.assign(r, { seed })); }));
+async function generateTask(spec, id) {
+  const pair = pickPair(isAdmin() ? S.pair : 'Auto');
+  if (!pair) throw new Error(isAdmin() ? 'Set up at least one generator (model ID and API key) in Settings.' : 'No model is set up on this installation: ask the administrator.');
+  const prompt = buildPrompt(spec), temperature = S.settings.temperature, date = new Date().toISOString(), t0 = performance.now();
+  const runs = await Promise.allSettled(pair.map(m => { const seed = Math.floor(Math.random() * 1e9); return callModel(m, prompt.system, prompt.user, { temperature, seed, repeatPenalty: m.providerType === 'ollama' ? S.settings.repeatPenalty : undefined }).then(r => Object.assign(r, { seed })); }));
   const failed = runs.map((r, i) => r.status === 'rejected' ? `version ${'AB'[i]}: ${r.reason.message}` : null).filter(Boolean);
   if (failed.length) throw new Error('Generation failed for ' + failed.join(' · '));
+  const genMs = Math.round(performance.now() - t0);
   const T = targetOf(spec.level, S.settings.language);
   const slot = (m, r) => ({ model: genName(m), family: familyOf(m), provider: PROVIDERS[m.providerType].label, modelId: m.modelId, returnedModel: r.returnedModel, text: r.text, chips: countsChips(r.text, T),
-    log: { temperature, seed: m.providerType === 'anthropic' ? null : r.seed, latencyMs: r.latencyMs, date, raw: r.raw, usage: r.usage, cost: r.cost } });
-  S.seq += 1;
-  return { id: S.seq, created: date, simulated: false, language: S.settings.language, mode: spec.mode, level: spec.level, srcLevel: spec.srcLevel || null, srcLevelSource: spec.srcLevelSource || null, srcEstimate: spec.srcEstimate || null,
+    log: { temperature, repeat_penalty: m.providerType === 'ollama' ? S.settings.repeatPenalty : null, seed: m.providerType === 'anthropic' ? null : r.seed, latencyMs: r.latencyMs, date, raw: r.raw, usage: r.usage, cost: r.cost } });
+  if (!id) { S.seq += 1; id = S.seq; }
+  return { id, created: date, simulated: false, language: S.settings.language, mode: spec.mode, level: spec.level, srcLevel: spec.srcLevel || null, srcLevelSource: spec.srcLevelSource || null, srcEstimate: spec.srcEstimate || null,
     dir: spec.mode === 'Adapt' ? spec.direction : spec.brief.type,
-    srcLabel: spec.label, src: spec.mode === 'Adapt' ? spec.source : `${spec.brief.situation}\nTheme: ${spec.brief.theme} · Text type: ${spec.brief.type}.`,
+    srcLabel: spec.label, src: spec.mode === 'Adapt' ? spec.source : `${spec.brief.situation}\nTheme: ${spec.brief.theme} · Text type: ${spec.brief.type}${spec.brief.audience ? ' · Audience: ' + spec.brief.audience : ''}.`,
     sourceFile: spec.fileName || null, brief: spec.brief || null,
     crit2: spec.mode === 'Adapt' ? 'Meaning' : 'Brief', crit2Hint: spec.mode === 'Adapt' ? 'key information kept, no addition, no misinterpretation' : 'theme, text type and situation respected',
     target: T, profileVersion: profileVersion(), promptVersion: prompt.version, prompt: { system: prompt.system, user: prompt.user },
-    A: slot(pair[0], runs[0].value), B: slot(pair[1], runs[1].value),
+    A: slot(pair[0], runs[0].value), B: pair[1] ? slot(pair[1], runs[1].value) : { absent: true, model: null, text: '', chips: [] }, single: !pair[1], genMs,
     judgePick: null, ev: { r: {}, reg: {}, err: { A: [], B: [] }, best: null, why: '' }, ag: {}, your: '', sent: { A: false, B: false }, status: 'to-evaluate' };
 }
 
 /* ========== Step 4: LLM judge (blind, temperature 0, both orders for A/B, single text for final versions) ========== */
 const JUDGE_VERSION = 'judge-1.0';
 const judgeModel = () => S.settings.models.find(m => m.role === 'Judge');
+/* The judge may not belong to the same model family as a generator (it would judge its own texts). */
+function familyClash() { const j = judgeModel(); if (!j || !j.modelId) return null; const f = familyOf(j); return S.settings.models.some(m => m.role === 'Generator' && m.modelId && familyOf(m) === f) ? f : null; }
 const judgeReady = () => { const m = judgeModel(); return !!(m && m.modelId && (m.providerType === 'ollama' || S.keys[m.model])); };
 const JUDGE_RUBRIC = `Rating scales (1 to 5, 5 = best):
 LEVEL (fit with the target level): 5 fully at the target level, a learner of that level understands without help; 4 at the level with 1 or 2 isolated items above or below it; 3 partly at the level, several items off or passages clearly too simple; 2 rather the neighbouring level (one level off); 1 clearly another level (two levels or more off). When LEVEL is below 5, say whether the text is "too easy" or "too hard"; when it is 5, say "on target".
@@ -544,11 +573,11 @@ async function judgeFinal(t, text) {
   const m = judgeModel();
   const r = await callModel(m, JUDGE_SYSTEM, `${judgeContext(t)}\n\nRate the text below against the target level.\nText:\n<<<\n${text}\n>>>\n\nJSON format: {"level": 1-5, "level_direction": "too easy" | "on target" | "too hard", "meaning": 1-5, "grammar": 1-5, "reason": "one short sentence"}`, { temperature: 0, seed: 1 });
   const j = parseJudge(r.text);
-  return Object.assign(normRating(j), { reason: j.reason || '', model: m.modelId, version: JUDGE_VERSION, date: new Date().toISOString(), textLength: text.trim().split(/\s+/).length, cost: r.cost });
+  return Object.assign(normRating(j), { reason: j.reason || '', model: m.modelId, version: JUDGE_VERSION, date: new Date().toISOString(), textLength: text.trim().split(/\s+/).length, cost: r.cost, latencyMs: r.latencyMs });
 }
 /* What still needs judging: the A/B pair, and every validated final version (the administrator's and the imported ones). */
 function judgeTodo(t) {
-  if (t.simulated || !t.A || !t.A.text || !t.B || !t.B.text) return [];
+  if (t.simulated || t.single || !t.A || !t.A.text || !t.B || !t.B.text) return [];
   const todo = []; if (!t.judge) todo.push({ kind: 'pair' });
   finalRecords(t).forEach(a => { const name = a.annotator || 'administrator'; if (a.your && !(t.judge && t.judge.finals && t.judge.finals[name] && t.judge.finals[name].text === a.your)) todo.push({ kind: 'final', name, text: a.your }); });
   return todo;
@@ -608,7 +637,7 @@ function analysisRows() {
       const side = fin && fin.finalSide ? fin.finalSide : ev.best === 'B' ? 'B' : 'A';
       const dist = fin && fin.dist ? (fin.finalSide ? fin.dist[fin.finalSide] : ev.best === 'A' ? fin.dist.A : ev.best === 'B' ? fin.dist.B : Math.min(fin.dist.A, fin.dist.B)) : null;
       const chosen = t[side], simp = t.mode === 'Adapt' && t.dir === 'simplification';
-      rows.push({ task: t.id, batch: t.batch || '', blind: ev.blind !== false, mode: t.mode, source_level: t.srcLevel === 'Unknown' ? '' : t.srcLevel || '', source_level_source: t.srcLevelSource || (t.srcLevel ? 'given' : ''), target_level: t.level, direction: t.dir, annotator: name,
+      rows.push({ task: t.id, batch: t.batch || '', single: !!t.single, blind: ev.blind !== false, mode: t.mode, source_level: t.srcLevel === 'Unknown' ? '' : t.srcLevel || '', source_level_source: t.srcLevelSource || (t.srcLevel ? 'given' : ''), target_level: t.level, direction: t.dir, annotator: name,
         model_A: t.A.model, model_B: t.B.model, prompt_version: t.promptVersion || '', profile_version: t.profileVersion || '',
         A_level: ev.r.A1, A_dir: ev.r.Ad, A_crit2: ev.r.A2, A_grammar: ev.r.A3, B_level: ev.r.B1, B_dir: ev.r.Bd, B_crit2: ev.r.B2, B_grammar: ev.r.B3, best: ev.best,
         judge_A_level: t.judge ? t.judge.A.level : null, judge_A_dir: t.judge ? t.judge.A.dir : '', judge_A_crit2: t.judge ? t.judge.A.crit2 : null, judge_A_grammar: t.judge ? t.judge.A.grammar : null,
@@ -617,7 +646,8 @@ function analysisRows() {
         final_from: fin && fin.finalSide ? fin.finalSide : '', final_done: !!(fin && fin.your), final_words: fin && fin.your ? fin.your.trim().split(/\s+/).length : null, chosen_words: chosen.text.trim().split(/\s+/).length,
         edit_distance_words: dist, edit_rate: dist !== null ? dist / chosen.text.trim().split(/\s+/).length : null,
         judge_final_level: fj && fj.text === fin.your ? fj.level : null, judge_final_crit2: fj && fj.text === fin.your ? fj.crit2 : null, judge_final_grammar: fj && fj.text === fin.your ? fj.grammar : null,
-        sari_A: simp && refs.length ? sari(t.src, t.A.text, refs) : null, sari_B: simp && refs.length ? sari(t.src, t.B.text, refs) : null,
+        sari_A: simp && refs.length ? sari(t.src, t.A.text, refs) : null, sari_B: simp && refs.length && !t.single ? sari(t.src, t.B.text, refs) : null,
+        ...(tm => ({ time_A_s: tm.A, time_B_s: tm.B, time_judge_s: tm.judge }))(taskTimes(t)),
         ...(c => ({ task_cost_usd: c.total.usd, task_cost_kind: c.total.kind, cost_A_usd: c.A ? c.A.usd : null, cost_B_usd: c.B ? c.B.usd : null, cost_judge_usd: c.judge.usd }))(taskCosts(t)) });
     });
   });
@@ -633,10 +663,11 @@ function viewAnalysis() {
   const tbl = (head, data, widths) => `<table style="width:100%;table-layout:fixed">${widths ? `<colgroup>${widths.map(w => `<col style="width:${w}">`).join('')}</colgroup>` : ''}<thead><tr>${head.map(h => `<th style="white-space:normal">${h}</th>`).join('')}</tr></thead><tbody>${data.length ? data.map(r => `<tr>${r.map(c => `<td style="white-space:normal">${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${head.length}" class="muted">No data yet.</td></tr>`}</tbody></table>`;
   const tasks = S.tasks.filter(t => !t.simulated && t.A && t.A.model);
   const finals = tasks.reduce((n, t) => n + finalRecords(t).length, 0), judged = tasks.filter(t => t.judge).length;
-  const models = [...new Set(rows.flatMap(r => [r.model_A, r.model_B]))].sort();
+  const models = [...new Set(rows.flatMap(r => [r.model_A, r.model_B]).filter(Boolean))].sort(), nSingle = tasks.filter(t => t.single).length;
+  const singleNote = nSingle ? ` ${nSingle} single-version text${nSingle === 1 ? '' : 's'} (A only) ${nSingle === 1 ? 'is' : 'are'} left out here.` : '';
   // 1. duels
   const duel = models.map(m => {
-    const mine = rows.filter(r => r.model_A === m || r.model_B === m), side = r => r.model_A === m ? 'A' : 'B';
+    const mine = rows.filter(r => !r.single && (r.model_A === m || r.model_B === m)), side = r => r.model_A === m ? 'A' : 'B';
     const w = mine.filter(r => r.best === side(r)).length, ti = mine.filter(r => r.best === 'Equal').length;
     const jm = mine.filter(r => r.judge_best), jw = jm.filter(r => r.judge_best === side(r)).length;
     return [esc(m), mine.length, w, ti, mine.length - w - ti, pct(w + ti / 2, mine.length), jm.length ? pct(jw + jm.filter(r => r.judge_best === 'Equal').length / 2, jm.length) : '—'];
@@ -649,7 +680,7 @@ function viewAnalysis() {
   // 3. by level and direction
   const groups = [...new Set(rows.map(r => r.mode === 'Adapt' ? `${r.target_level} · ${r.direction}` : `${r.target_level} · generation`))].sort();
   const byLevel = groups.map(gname => { const g = rows.filter(r => (r.mode === 'Adapt' ? `${r.target_level} · ${r.direction}` : `${r.target_level} · generation`) === gname);
-    return [gname, g.length, fmt(mean(g.flatMap(r => [r.A_level, r.B_level]))), pct(g.flatMap(r => [r.A_dir, r.B_dir]).filter(d => d === 'On target').length, 2 * g.length), fmt(mean(g.map(r => r.edit_rate)), 2)]; });
+    return [gname, g.length, fmt(mean(g.flatMap(r => [r.A_level, r.B_level]))), (dd => pct(dd.filter(d => d === 'On target').length, dd.length))(g.flatMap(r => r.single ? [r.A_dir] : [r.A_dir, r.B_dir])), fmt(mean(g.map(r => r.edit_rate)), 2)]; });
   // 4. human contribution
   const fin = rows.filter(r => r.judge_final_level !== null);
   const better = fin.filter(r => r.judge_final_level >= Math.max(r.judge_A_level, r.judge_B_level)).length;
@@ -660,9 +691,9 @@ function viewAnalysis() {
   // 5. agreement, all tasks
   const all = { per: tasks.map(evaluationsOf) };
   const units = k => all.per.flatMap(l => ['A', 'B'].map(v => l.map(x => x[1].r[v + k]).filter(x => x !== undefined)));
-  const hum = [['Level', kAlpha(units('1'), INTERVAL)], ['Meaning / brief', kAlpha(units('2'), INTERVAL)], ['Grammar', kAlpha(units('3'), INTERVAL)], ['Better version', kAlpha(all.per.map(l => l.map(x => x[1].best)), NOMINAL)]];
+  const hum = [['Level', kAlpha(units('1'), INTERVAL)], ['Meaning / brief', kAlpha(units('2'), INTERVAL)], ['Grammar', kAlpha(units('3'), INTERVAL)], ['Better version', kAlpha(tasks.filter(t => !t.single).map(evaluationsOf).map(l => l.map(x => x[1].best)), NOMINAL)]];
   const names = [...new Set(rows.map(r => r.annotator))];
-  const jPair = (field, jfield, metric) => mean(names.map(n => kAlpha(rows.filter(r => r.annotator === n && r.judge_best).flatMap(r => field === 'best' ? [[r.best, r.judge_best]] : ['A', 'B'].map(s => [r[s + field], r['judge_' + s + jfield]])), metric)));
+  const jPair = (field, jfield, metric) => mean(names.map(n => kAlpha(rows.filter(r => r.annotator === n && r.judge_best && !r.single).flatMap(r => field === 'best' ? [[r.best, r.judge_best]] : ['A', 'B'].map(s => [r[s + field], r['judge_' + s + jfield]])), metric)));
   const jud = [['Level', jPair('_level', '_level', INTERVAL)], ['Meaning / brief', jPair('_crit2', '_crit2', INTERVAL)], ['Grammar', jPair('_grammar', '_grammar', INTERVAL)], ['Better version', jPair('best', '', NOMINAL)]];
   const shared = all.per.filter(l => l.length >= 2).length;
   // 6. SARI
@@ -674,17 +705,25 @@ function viewAnalysis() {
   const jv = tc.map(([, c]) => c.judge.usd).filter(x => x !== null), ev = tc.map(([, c]) => c.estimate && c.estimate.usd).filter(x => typeof x === 'number'), tv = tc.map(([, c]) => c.total.usd).filter(x => x !== null);
   const est = tc.filter(([, c]) => c.total.kind === 'estimated').length, unk = tc.filter(([, c]) => c.total.usd === null).length;
   if (jv.length) costRows.push(['LLM judge', jv.length + ' texts', fmtUsd(mean(jv)), fmtUsd(jv.reduce((a, x) => a + x, 0))]);
+  // 8. processing time (per call, in seconds)
+  const tt = tasks.map(t => [t, taskTimes(t)]), sec_ = x => x === null || x === undefined ? '—' : x.toFixed(1) + ' s';
+  const timeRow = (name, v) => [name, v.length, sec_(mean(v)), v.length ? sec_(Math.max(...v)) : '—', v.length ? sec_(v.reduce((a, x) => a + x, 0)) : '—'];
+  const timeModels = [...new Set(tasks.flatMap(t => [t.A && t.A.model, t.B && t.B.model]).filter(Boolean))].sort();
+  const timeRows = timeModels.map(m => timeRow(esc(m), tt.flatMap(([t, x]) => ['A', 'B'].filter(s => t[s] && t[s].model === m && x[s] !== null).map(s => x[s]))));
+  const jcalls = tt.flatMap(([, x]) => x.judgeCalls); if (jcalls.length) timeRows.push(timeRow('LLM judge (per call)', jcalls));
+  const perText = tt.map(([, x]) => x.total).filter(x => x !== null);
   if (ev.length) costRows.push(['Source-level estimate', ev.length, fmtUsd(mean(ev)), fmtUsd(ev.reduce((a, x) => a + x, 0))]);
   return `<div class="row between"><h1>Analysis</h1><div class="row"><button class="btn" data-export="1" ${S.tasks.some(x => finalRecords(x).length) ? '' : 'disabled'} title="One line per validated final version, yours and the annotators'">Export corpus (JSONL)</button><button class="btn primary" data-csv="1" ${rows.length ? '' : 'disabled'}>Download the data (CSV)</button></div></div>
   <p class="muted" style="margin:0;font-size:13px">Computed from all real tasks (simulated ones are left out): your evaluations and the results imported from annotators. The corpus export (JSONL) has one line per validated final version, batches included. The CSV has one row per evaluation, with every rating, the judge's, the edit distance and SARI, for charts and tests in a spreadsheet or R.</p>
   <div class="grid4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${[['Texts', tasks.length], ['Evaluations', rows.length], ['Final versions', finals], ['Judged by the LLM', judged]].map(([k, v]) => `<div class="card stat"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}</div>
-  ${sec('1. Model duels', 'One duel per evaluation. Win rate counts a tie as half a win. Judge column: same count with the LLM judge\'s choice.', tbl(['Model', 'Duels', 'Wins', 'Ties', 'Losses', 'Win rate (annotators)', 'Win rate (judge)'], duel))}
+  ${sec('1. Model duels', 'One duel per evaluation. Win rate counts a tie as half a win. Judge column: same count with the LLM judge\'s choice.' + singleNote, tbl(['Model', 'Duels', 'Wins', 'Ties', 'Losses', 'Win rate (annotators)', 'Win rate (judge)'], duel))}
   ${sec('2. Level reached, by model', 'Annotators\' scores, 1 to 5 (5 = on target), and how far off the versions were.', tbl(['Model', 'Versions rated', 'Mean level', 'On target', 'Too easy', 'Too hard', 'Mean meaning / brief', 'Mean grammar', 'Mean level (judge)'], gap))}
   ${sec('3. By target level and direction', 'Edit rate: words changed in the final version, divided by the length of the chosen version.', tbl(['Target level · direction', 'Evaluations', 'Mean level (A and B)', 'On target', 'Mean edit rate'], byLevel))}
   ${sec('4. Human contribution', `Judge's scores for the better of A and B, and for the final version (rated blind). ${fin.length ? `The final version is rated at least as well as A and B on level in ${pct(better, fin.length)} of cases. ` : ''}${done.length ? `Mean edit distance: ${fmt(mean(done.map(r => r.edit_distance_words)), 0)} words (edit rate ${fmt(mean(done.map(r => r.edit_rate)), 2)}).` : ''}`, tbl(['Criterion', 'Better of A and B (judge)', 'Final version (judge)'], contrib))}
-  ${sec('5. Agreement (Krippendorff\'s α)', `Annotators: texts rated by 2 or more annotators (${shared} so far). Judge: mean of the α between each annotator and the judge. 0.80 or more is reliable; 0.67 to 0.80 is acceptable for tentative conclusions.`, tbl(['Criterion', 'Between annotators', 'Annotators vs judge'], hum.map((h, i) => [h[0], fmt(h[1]), fmt(jud[i][1])])))}
+  ${sec('5. Agreement (Krippendorff\'s α)', `Annotators: texts rated by 2 or more annotators (${shared} so far). Judge: mean of the α between each annotator and the judge. 0.80 or more is reliable; 0.67 to 0.80 is acceptable for tentative conclusions.${nSingle ? ' Better version: single-version texts are left out.' : ''}`, tbl(['Criterion', 'Between annotators', 'Annotators vs judge'], hum.map((h, i) => [h[0], fmt(h[1]), fmt(jud[i][1])])))}
   ${sec('6. SARI (simplification only)', 'How close each model\'s version is to the final versions validated by the annotators, used as references (0 to 100, higher is closer). Computed only for simplification tasks with at least one final version.', tbl(['Model', 'Versions', 'Mean SARI'], sariT))}
-  ${sec('7. Costs', `Amounts charged by OpenRouter when available, otherwise tokens × the prices in Settings${est ? ` (estimated for ${est} text${est === 1 ? '' : 's'})` : ''}${unk ? `; ${unk} text${unk === 1 ? '' : 's'} without any price` : ''}. ${tv.length ? `Mean cost per text: <b>${fmtUsd(mean(tv))}</b> · total: <b>${fmtUsd(tv.reduce((a, x) => a + x, 0))}</b>.` : ''}`, tbl(['Item', 'Calls', 'Mean cost', 'Total'], costRows))}`;
+  ${sec('7. Costs', `Amounts charged by OpenRouter when available, otherwise tokens × the prices in Settings${est ? ` (estimated for ${est} text${est === 1 ? '' : 's'})` : ''}${unk ? `; ${unk} text${unk === 1 ? '' : 's'} without any price` : ''}. ${tv.length ? `Mean cost per text: <b>${fmtUsd(mean(tv))}</b> · total: <b>${fmtUsd(tv.reduce((a, x) => a + x, 0))}</b>.` : ''}`, tbl(['Item', 'Calls', 'Mean cost', 'Total'], costRows))}
+  ${sec('8. Processing time', `Time between sending a request and receiving the answer. ${perText.length ? `Mean time per text: <b>${sec_(mean(perText))}</b> (both versions are generated at the same time; the judge's calls follow one another). ` : ''}Single-version texts are included.`, tbl(['Item', 'Calls', 'Mean', 'Longest', 'Total'], timeRows))}`;
 }
 
 /* Source level: given by the user, estimated by the LLM, or unknown (the direction is then chosen by hand). */
@@ -717,12 +756,102 @@ function ensureEdits(t) {
   if (!t.finalSide && t.your && t.your.trim()) t.finalSide = 'A';
 }
 
+/* Model configuration file: providers, model IDs, API keys, server addresses, prices and temperature. Checked in full before anything is applied. */
+const CFG_KIND = 'models-config';
+function configFile() {
+  return { app: APP_ID, kind: CFG_KIND, version: 1, saved: new Date().toISOString(),
+    warning: 'This file contains API keys in clear text. Do not share it.',
+    temperature: S.settings.temperature, repeatPenalty: S.settings.repeatPenalty,
+    models: S.settings.models.map(m => ({ role: m.role, provider: m.providerType, modelId: m.modelId, apiKey: S.keys[m.model] || '', serverUrl: m.serverUrl || '', priceIn: m.priceIn || '', priceOut: m.priceOut || '', priceAuto: !!m.priceAuto })) };
+}
+function checkConfig(d) {
+  const errs = [], M = S.settings.models, isStr = x => typeof x === 'string', isPrice = x => x === '' || x === undefined || (isStr(x) || typeof x === 'number') && /^\d+(\.\d+)?$/.test(String(x).trim());
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return ['the file is not a JSON object'];
+  if (d.kind !== CFG_KIND) errs.push('not a model configuration file (kind should be "models-config")');
+  if (!Array.isArray(d.models)) errs.push('"models" is missing or is not a list');
+  else {
+    if (d.models.length !== M.length) errs.push(`"models" must have ${M.length} rows (${M.map(m => m.role).join(', ')}), not ${d.models.length}`);
+    d.models.forEach((x, i) => {
+      const n = `row ${i + 1}`;
+      if (!x || typeof x !== 'object') { errs.push(`${n}: not an object`); return; }
+      if (M[i] && x.role !== undefined && x.role !== M[i].role) errs.push(`${n}: role "${x.role}" should be "${M[i].role}"`);
+      if (!PROVIDERS[x.provider]) errs.push(`${n}: unknown provider "${x.provider}" (use ${Object.keys(PROVIDERS).join(', ')})`);
+      if (x.modelId !== undefined && !isStr(x.modelId)) errs.push(`${n}: "modelId" must be text`);
+      if (x.apiKey !== undefined && !isStr(x.apiKey)) errs.push(`${n}: "apiKey" must be text`);
+      if (x.serverUrl !== undefined && x.serverUrl !== '' && !(isStr(x.serverUrl) && /^https?:\/\/\S+$/.test(x.serverUrl))) errs.push(`${n}: "serverUrl" must start with http:// or https://`);
+      if (!isPrice(x.priceIn)) errs.push(`${n}: "priceIn" must be a number`);
+      if (!isPrice(x.priceOut)) errs.push(`${n}: "priceOut" must be a number`);
+    });
+  }
+  if (d.temperature !== undefined && !(typeof d.temperature === 'number' && d.temperature >= 0 && d.temperature <= 2)) errs.push('"temperature" must be a number between 0 and 2');
+  if (d.repeatPenalty !== undefined && !(typeof d.repeatPenalty === 'number' && d.repeatPenalty >= 1 && d.repeatPenalty <= 2)) errs.push('"repeatPenalty" must be a number between 1 and 2');
+  return errs;
+}
+function applyConfig(d) {
+  S.settings.models.forEach((m, i) => { const x = d.models[i];
+    m.providerType = x.provider; m.modelId = (x.modelId || '').trim(); m.serverUrl = (x.serverUrl || '').trim();
+    m.priceIn = x.priceIn === undefined ? '' : String(x.priceIn).trim(); m.priceOut = x.priceOut === undefined ? '' : String(x.priceOut).trim(); m.priceAuto = !!x.priceAuto && !!(m.priceIn || m.priceOut);
+    if (x.apiKey) S.keys[m.model] = x.apiKey; else delete S.keys[m.model]; });
+  if (typeof d.temperature === 'number') S.settings.temperature = d.temperature;
+  if (typeof d.repeatPenalty === 'number') S.settings.repeatPenalty = d.repeatPenalty;
+  saveKeys(); S.testMsg = {}; S.testFull = {};
+}
+function forgetConfig() {
+  S.settings.models = JSON.parse(JSON.stringify(DEFAULT_MODELS)); S.settings = fixSettings(S.settings); S.settings.temperature = 0.7; S.settings.repeatPenalty = 1.1;
+  S.keys = {}; S.keysSaved = false; try { localStorage.removeItem(LS_KEYS); } catch (e) { /* nothing stored */ }
+  S.testMsg = {}; S.testFull = {};
+}
+
+/* Status chip, with a small spinner while the models or the judge work. */
+const STATUS = { generating: ['Generating', 'chip'], 'to-evaluate': ['To evaluate', 'chip'], adapting: ['To adapt', 'chip warn'], done: ['Validated', 'chip ok'] };
+const STATUS_ORDER = { generating: 0, 'to-evaluate': 1, adapting: 2, done: 3 };
+const statusCell = t => `<span style="display:inline-flex;align-items:center"><span class="${STATUS[t.status][1]}">${STATUS[t.status][0]}</span>${t.status === 'generating' || S.judging[t.id] ? `<span class="spin" role="img" aria-label="${t.status === 'generating' ? 'The models are working' : 'The LLM judge is working'}" title="${t.status === 'generating' ? 'The models are working' : 'The LLM judge is working'}"></span>` : ''}</span>`;
+const fmtDate = iso => { if (!iso) return ''; const d = new Date(iso), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+const levelKey = t => LEVELS.indexOf(t.level) * 10 + (t.mode === 'Adapt' ? (LEVELS.includes(t.srcLevel) ? LEVELS.indexOf(t.srcLevel) : 9) : 0);
+/* Sortable tables: click sorts ascending (▲), a second click descending (▼); empty values stay at the bottom; names sort naturally (L2 before L10). */
+function sortRows(table, rows, getters, def) {
+  const st = (S.sort || {})[table] || def; if (!st || !getters[st.key]) return rows;
+  const g = getters[st.key], empty = v => v === null || v === undefined || v === '' || (typeof v === 'number' && isNaN(v));
+  return rows.map((r, i) => [r, g(r), i]).sort((a, b) => {
+    if (empty(a[1]) || empty(b[1])) return empty(a[1]) && empty(b[1]) ? a[2] - b[2] : empty(a[1]) ? 1 : -1;
+    const c = typeof a[1] === 'number' && typeof b[1] === 'number' ? a[1] - b[1] : String(a[1]).localeCompare(String(b[1]), undefined, { numeric: true, sensitivity: 'base' });
+    return c ? c * st.dir : a[2] - b[2];
+  }).map(x => x[0]);
+}
+function sortTh(table, key, label, def) {
+  const st = (S.sort || {})[table] || def, on = st && st.key === key;
+  return `<th><button class="thsort" data-sort="${table}|${key}" aria-sort="${on ? (st.dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}<span class="ar">${on ? (st.dir > 0 ? '▲' : '▼') : '↕'}</span></button></th>`;
+}
+
+/* Prompt editor in a modal window, opened from Corpus: only the templates used by the current form. Same data and versions as Settings → Prompt. */
+const PMODAL_FIELDS = { generate: ['system', 'generate'], adapt: ['system', 'adapt', 'simplify', 'enrich', 'neutral'] };
+const PMODAL_VARS = { generate: ['level', 'text_type', 'theme', 'audience', 'situation', 'words_min', 'words_max', 'paragraphs_min', 'paragraphs_max', 'vocabulary', 'grammar', 'sentence_avg', 'register', 'connectors', 'avoid'], adapt: ['level', 'source_level', 'direction', 'source', 'words_min', 'words_max', 'paragraphs_min', 'paragraphs_max', 'vocabulary', 'grammar', 'sentence_avg', 'register', 'connectors', 'avoid'] };
+function promptModal() {
+  const kind = S.pModal; if (!kind) return '';
+  const ro = !isAdmin();
+  const D = S.promptDraft || (S.promptDraft = Object.assign({}, currentPrompts())), keys = PMODAL_FIELDS[kind];
+  const changed = PROMPT_FIELDS.some(([k]) => D[k] !== currentPrompts()[k]);
+  const label = k => (PROMPT_FIELDS.find(f => f[0] === k) || [k, k])[1];
+  return `<div id="pmodal" role="dialog" aria-modal="true" aria-label="${ro ? 'View' : 'Edit'} the prompt" style="position:fixed;inset:0;z-index:60;background:rgba(20,18,12,.45);display:flex;align-items:center;justify-content:center;padding:24px" data-pmbackdrop="1">
+    <div class="card" style="width:min(900px,100%);max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:10px">
+      <div class="row between"><h2>${kind === 'generate' ? 'Generation prompt' : 'Adaptation prompt'} <span class="chip">${promptVersion()}</span> <span class="muted">${S.settings.language}${ro ? ' · read only' : changed ? ' · unsaved changes' : ''}</span></h2><button class="small" data-pmclose="1" aria-label="Close">×</button></div>
+      <span class="muted" style="font-size:13px">${ro ? 'Prompt set by the administrator and used for the texts you load or generate. Read only.' : `Same prompt as in Settings → Prompt. Saving creates a new version, used for the next texts and logged with each of them.`}</span>
+      <span class="muted" style="font-size:12px">Variables: ${PMODAL_VARS[kind].map(v => '<code>{' + v + '}</code>').join(' ')}</span>
+      ${keys.map(k => `<label class="f">${label(k)}<textarea data-pf="${k}" ${ro ? 'readonly' : ''} rows="${k === 'adapt' || k === 'generate' ? 12 : 3}" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;padding:8px;border:1px solid var(--line2);border-radius:8px;resize:vertical">${esc(D[k])}</textarea></label>`).join('')}
+      <div style="min-height:18px">${S.promptErr ? `<span class="err">${esc(S.promptErr)}</span>` : ''}</div>
+      <div class="row"><button class="btn primary" data-pmsave="1" ${changed && !ro ? '' : 'disabled'}>Save as new version</button><button class="btn" data-pmreset="1" ${ro ? 'disabled' : ''}>Back to default</button><button class="btn" data-pmclose="1" style="margin-left:auto">${changed ? 'Close without saving' : 'Close'}</button></div>
+    </div></div>`;
+}
+
 /* ---------- Helpers ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cur = () => S.tasks.find(t => t.id === S.current);
 const pending = () => S.tasks.filter(t => t.status === 'to-evaluate');
-function go(view, extra) { Object.assign(S, extra || {}); S.view = view; S.err = ''; S.yourErr = ''; render(); window.scrollTo(0, 0); }
+/* TEMPORARY: the Adapt step is greyed out for annotators (read-only View of validated tasks still works). Set to true to open it again. */
+const ADAPT_FOR_ANNOTATORS = false;
+const adaptOpen = () => isAdmin() || ADAPT_FOR_ANNOTATORS;
+function go(view, extra) { S.viewOnly = false; Object.assign(S, extra || {}); if (view === 'adapt' && !adaptOpen() && !S.viewOnly) { view = 'home'; S.toast = 'Evaluation saved. Adapt is temporarily disabled for annotators.'; } S.view = view; S.pModal = null; S.err = ''; S.yourErr = ''; S.cfgMsg = ''; S.confirmForget = false; render(); window.scrollTo(0, 0); }
 function taskChips(t) {
   const lvl = t.mode === 'Adapt' ? `${srcTxt(t)} → ${t.level} · ${t.dir}` : `Target ${t.level} · ${t.dir}`;
   return `<div class="row between"><div class="row">
@@ -731,6 +860,12 @@ function taskChips(t) {
 </div>
     <span class="muted">Task ${t.id}</span></div>
     <div class="muted">Mode · source level → target level</div>`;
+}
+function absentCol(t, tall) {
+  return `<section class="card ver" aria-label="Version B, absent" style="background:#FAF9F6">
+      <div class="row between" ${tall ? 'style="height:32px"' : ''}><h2 style="color:var(--muted)">Version B</h2><span class="muted">Absent</span></div>
+      <div class="txt ${tall ? 'body' : ''}" style="box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:var(--muted);border:1px dashed var(--line2);border-radius:8px">Absent: a single model was used for this text.</div>
+      <div class="row" style="${tall ? 'min-height:56px' : ''}"></div></section>`;
 }
 function sourceCol(t, tall) {
   return `<section class="card ver" aria-label="${t.mode === 'Adapt' ? 'Source text' : 'Brief'}">
@@ -778,7 +913,7 @@ function evaluationsOf(t) {
 function batchAgreement(b) {
   const per = S.tasks.filter(t => t.batch === b).map(evaluationsOf), coders = new Set(per.flat().map(x => x[0]));
   const units = k => per.flatMap(l => ['A', 'B'].map(v => l.map(x => x[1].r[v + k]).filter(x => x !== undefined)));
-  const bestU = per.map(l => l.map(x => x[1].best).filter(Boolean));
+  const bestU = S.tasks.filter(t => t.batch === b && !t.single).map(evaluationsOf).map(l => l.map(x => x[1].best).filter(Boolean));
   let same = 0, pairs = 0; bestU.forEach(u => { for (let i = 0; i < u.length; i++) for (let j = i + 1; j < u.length; j++) { pairs++; if (u[i] === u[j]) same++; } });
   return { coders: coders.size, shared: per.filter(l => l.length >= 2).length, level: kAlpha(units('1'), INTERVAL), crit2: kAlpha(units('2'), INTERVAL), gram: kAlpha(units('3'), INTERVAL), best: kAlpha(bestU, NOMINAL), bestPct: pairs ? Math.round(100 * same / pairs) : null };
 }
@@ -797,7 +932,7 @@ function batchFile(b) {
   const ts = S.tasks.filter(t => t.batch === b);
   return { app: APP_ID, kind: 'batch', batch: b, language: S.settings.language, created: new Date().toISOString(), profiles: activeProfiles(), profileVersion: profileVersion(),
     tasks: ts.map(t => ({ uid: t.uid, mode: t.mode, level: t.level, srcLevel: t.srcLevel, srcLevelSource: t.srcLevelSource || null, dir: t.dir, srcLabel: t.srcLabel, src: t.src, crit2: t.crit2, crit2Hint: t.crit2Hint, target: t.target, profileVersion: t.profileVersion || null,
-      A: { text: t.A.text, chips: t.A.chips }, B: { text: t.B.text, chips: t.B.chips } })) };
+      single: !!t.single, A: { text: t.A.text, chips: t.A.chips }, B: t.single ? { absent: true, text: '', chips: [] } : { text: t.B.text, chips: t.B.chips } })) };
 }
 function importBatch(d) {
   if (d.language) S.settings.language = d.language;
@@ -807,7 +942,7 @@ function importBatch(d) {
     if (S.tasks.some(t => t.uid === x.uid)) return;
     S.seq += 1; added++;
     S.tasks.push(Object.assign({}, x, { id: S.seq, batch: d.batch, language: d.language || S.settings.language, created: new Date().toISOString(), simulated: false,
-      A: { model: null, text: x.A.text, chips: x.A.chips }, B: { model: null, text: x.B.text, chips: x.B.chips },
+      single: !!x.single, A: { model: null, text: x.A.text, chips: x.A.chips }, B: x.single ? { absent: true, model: null, text: '', chips: [] } : { model: null, text: x.B.text, chips: x.B.chips },
       judgePick: null, ev: { r: {}, reg: {}, err: { A: [], B: [] }, best: null, why: '' }, ag: {}, your: '', sent: { A: false, B: false }, status: 'to-evaluate' }));
   });
   return added;
@@ -824,21 +959,26 @@ function importResults(d) {
 function batchesCard() {
   const unb = S.tasks.filter(t => !t.batch && t.A && t.B), ids = [...new Set(S.tasks.filter(t => t.batch).map(t => t.batch))];
   const f = x => x === null ? '—' : x.toFixed(2);
-  const rows = ids.map(b => {
+  const got_n = b => { const ts = S.tasks.filter(t => t.batch === b); return ts.reduce((n, t) => n + Object.values(t.annotations || {}).filter(a => a.ev && a.ev.validatedAt).length, 0); };
+  const sortedIds = sortRows('batches', ids, { batch: b => b, texts: b => S.tasks.filter(t => t.batch === b).length, results: got_n, agree: b => { const a = batchAgreement(b); return a.shared ? a.level : null; } });
+  const th = (k, l) => sortTh('batches', k, l);
+  const rows = sortedIds.map(b => {
     const ts = S.tasks.filter(t => t.batch === b), names = [...new Set(ts.flatMap(t => Object.keys(t.annotations || {})))];
     const got = names.map(n => `${esc(n)} ${ts.filter(t => t.annotations && t.annotations[n] && t.annotations[n].ev && t.annotations[n].ev.validatedAt).length}/${ts.length}`).join(' · ') || '<span class="muted">none yet</span>';
     const a = batchAgreement(b);
     const ag = a.shared ? `Level ${f(a.level)} · ${ts[0].crit2 === 'Brief' ? 'Brief' : 'Meaning'} ${f(a.crit2)} · Grammar ${f(a.gram)} · Better ${f(a.best)}${a.bestPct !== null ? ` (${a.bestPct} % same)` : ''}<br><span class="muted">${a.shared} texts rated by 2+ annotators · ${a.coders} annotators</span>` : '<span class="muted">needs 2 annotators on the same texts</span>';
     const j = judgeAgreement(b);
     const jag = j ? `<br>Judge vs annotators: Level ${f(j.level)} · Better ${f(j.best)}${j.bestPct !== null ? ` (${j.bestPct} % same)` : ''}` : '';
+    if (!isAdmin()) return `<tr><td>${b}</td><td>${ts.length}</td><td style="white-space:normal">You ${ts.filter(t => t.status === 'done').length}/${ts.length}</td><td style="white-space:normal"><span class="muted">computed by the administrator</span></td><td style="text-align:right"><button class="btn outline" style="height:34px" disabled title="Administrator only">Export batch file</button></td></tr>`;
     return `<tr><td>${b}</td><td>${ts.length}</td><td style="white-space:normal">${got}</td><td style="white-space:normal">${ag}${jag}</td><td style="text-align:right"><button class="btn outline" style="height:34px" data-bexport="${b}">Export batch file</button></td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">No batch yet.</td></tr>';
   return `<h2>Batches</h2>
   <div class="card" style="display:flex;flex-direction:column;gap:10px">
-    <div class="row between"><span class="muted" style="font-size:13px">Send a batch file to the annotators (Annotator role). They return a results file. Give the same batch to at least two annotators to measure agreement.</span>
-      <div class="row"><button class="btn" data-mkbatch="1" ${unb.length ? '' : 'disabled'}>Create a batch (${unb.length} text${unb.length === 1 ? '' : 's'} not in a batch)</button>
-      <label class="btn" for="resultsIn" style="display:inline-flex;align-items:center;cursor:pointer">Import results</label><input type="file" id="resultsIn" accept=".json,application/json" multiple style="position:absolute;left:-9999px"></div></div>
-    <div class="scroll"><table style="min-width:900px;table-layout:fixed"><colgroup><col style="width:8%"><col style="width:7%"><col style="width:23%"><col style="width:44%"><col style="width:18%"></colgroup><thead><tr><th>Batch</th><th>Texts</th><th>Results received</th><th>Agreement (Krippendorff's α)</th><th><span style="position:absolute;left:-9999px">Action</span></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="display:flex;flex-direction:column;align-items:flex-start;gap:10px"><span class="muted" style="font-size:13px">${isAdmin() ? 'Send a batch file to the annotators (Annotator role). They return a results file. Give the same batch to at least two annotators to measure agreement.' : 'Import the batch file sent by the administrator. When your texts are done, export your results and send the file back to the administrator.'}</span>
+      <div class="row">${isAdmin() ? `<button class="btn" data-mkbatch="1" ${unb.length ? '' : 'disabled'}>Create a batch (${unb.length} text${unb.length === 1 ? '' : 's'} not in a batch)</button>
+      <label class="btn" for="resultsIn" style="display:inline-flex;align-items:center;cursor:pointer">Import results</label><input type="file" id="resultsIn" accept=".json,application/json" multiple style="position:absolute;left:-9999px">` : `<label class="btn" for="batchIn" style="display:inline-flex;align-items:center;cursor:pointer">Import a batch</label><input type="file" id="batchIn" accept=".json,application/json" style="position:absolute;left:-9999px">
+      <button class="btn" data-exportres="1">Export my results</button>`}</div></div>
+    <div class="scroll"><table style="min-width:900px;table-layout:fixed"><colgroup><col style="width:8%"><col style="width:7%"><col style="width:23%"><col style="width:44%"><col style="width:18%"></colgroup><thead><tr>${th('batch', 'Batch')}${th('texts', 'Texts')}${th('results', 'Results received')}${th('agree', "Agreement (Krippendorff's α)")}<th><span style="position:absolute;left:-9999px">Action</span></th></tr></thead><tbody>${rows}</tbody></table></div>
     <span class="muted">α: 1 = perfect agreement, 0 = chance; 0.80 or more is reliable, 0.67 to 0.80 is acceptable for tentative conclusions. Your own evaluations count as one annotator.</span></div>`;
 }
 
@@ -847,8 +987,8 @@ function renderNav() {
   if ($('langChip')) { $('langChip').textContent = `${S.settings.language} corpus · ${isAdmin() ? 'Administrator' : 'Annotator'}${S.settings.annotator.trim() ? ' · ' + S.settings.annotator.trim() : ''}`; $('langChip').style.visibility = S.settings.roleChosen ? 'visible' : 'hidden'; }
   if (!S.settings.roleChosen) { $('mainNav').innerHTML = ''; $('adminNav').innerHTML = ''; $('toast').innerHTML = ''; return; }
   const steps = [['corpus', '1', 'Corpus'], ['evaluate', '2', 'Evaluate'], ['adapt', '3', 'Adapt']];
-  $('mainNav').innerHTML = `<button class="nav ${S.view === 'home' ? 'on' : ''}" data-go="home">Home</button>` + steps.map(s => `<button class="nav ${S.view === s[0] ? 'on' : ''}" data-go="${s[0]}"><span class="n">${s[1]}</span>${s[2]}</button>`).join('')
-    + (isAdmin() ? `<span aria-hidden="true" style="width:1px;height:20px;background:var(--line2);margin:0 6px;align-self:center"></span><button class="nav ${S.view === 'analysis' ? 'on' : ''}" data-go="analysis">Analysis</button>` : '');
+  $('mainNav').innerHTML = `<button class="nav ${S.view === 'home' ? 'on' : ''}" data-go="home">Home</button>` + steps.map(s => `<button class="nav ${S.view === s[0] ? 'on' : ''}" data-go="${s[0]}" ${s[0] === 'adapt' && !adaptOpen() ? 'disabled title="Temporarily disabled for annotators"' : ''}><span class="n">${s[1]}</span>${s[2]}</button>`).join('')
+    + `<span aria-hidden="true" style="width:1px;height:20px;background:var(--line2);margin:0 6px;align-self:center"></span><button class="nav ${S.view === 'analysis' ? 'on' : ''}" data-go="analysis" ${isAdmin() ? '' : 'disabled title="Administrator only"'}>Analysis</button>`;
   const admin = [['settings', 'Settings'], ['guide', 'Guide']];
   $('adminNav').innerHTML = admin.map(s => `<button class="nav ${S.view === s[0] ? 'on' : ''}" data-go="${s[0]}">${s[1]}</button>`).join('');
   clearTimeout(window.toastTimer); if (S.toast) window.toastTimer = setTimeout(() => { S.toast = ''; const el = document.querySelector('#toast [role=status]'); if (el) el.remove(); }, 4000);
@@ -862,46 +1002,40 @@ function viewHome() {
   const label = { 'to-evaluate': ['To evaluate', 'chip'], adapting: ['To adapt', 'chip warn'], done: ['Validated', 'chip ok'] };
   const TONE = { done: ['var(--okBg)', 'var(--ok)', '#BFDFC9'], 'to-evaluate': ['var(--chip)', 'var(--ink2)', '#D6D3CA'], adapting: ['var(--warnBg)', 'var(--warn)', '#F1D9A6'] };
   const card = (st, title) => { const [bg, fg, bd] = TONE[st]; return `<button class="card stat" data-htab="${st}" aria-pressed="${S.homeTab === st}" style="text-align:left;cursor:pointer;background:${bg};border-color:${bd};${S.homeTab === st ? 'outline:2px solid var(--accent);' : ''}"><span class="muted" style="color:${fg}">${title}</span><b style="color:${fg}">${n(st)}</b></button>`; };
+  const docOf = t => t.mode === 'Adapt' ? (t.sourceFile || (t.srcLabel || '').replace(/^Source text · /, '').replace(/ · \d+ words$/, '') || '') : 'Generated';
+  const modeOf = t => t.mode === 'Adapt' ? (t.dir || 'adaptation').replace(/^./, c => c.toUpperCase()) : 'Generation';
+  const H = { key: 'added', dir: -1 };
+  const sorted = sortRows('home', rows, { doc: docOf, mode: modeOf, level: levelKey, lang: t => t.language || S.settings.language, batch: t => t.batch || '', choice: t => t.ev.best || '', status: t => STATUS_ORDER[t.status], added: t => t.created || '' }, H);
+  const th = (k, l) => sortTh('home', k, l, H);
   return `<h1>Home</h1>${S.tasks.some(x => x.simulated) ? '<p class="muted" style="margin:0;font-size:13px">Some tasks use simulated versions (examples, or the simulated option). Their LLM judge values are simulated too.</p>' : ''}
   <div class="grid3">${card('done', 'Validated')}${card('to-evaluate', 'To evaluate')}${card('adapting', 'To adapt')}</div>
-  <div class="row between"><span class="muted">${S.homeTab === 'all' ? 'All tasks' : 'Filtered: ' + label[S.homeTab][0]}</span>${S.homeTab !== 'all' ? '<button class="small" data-htab="all">Show all</button>' : ''}</div>
-  <div class="card scroll" style="padding:0"><table style="min-width:900px;table-layout:fixed"><colgroup><col style="width:22%"><col style="width:14%"><col style="width:11%"><col style="width:9%"><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:18%"></colgroup><thead><tr><th>Document</th><th>Mode</th><th>Level</th><th>Language</th><th>Batch</th><th>Choice</th><th>Status</th><th><span style="position:absolute;left:-9999px">Action</span></th></tr></thead><tbody>
-  ${rows.map(t => { const doc = t.mode === 'Adapt' ? (t.sourceFile || (t.srcLabel || '').replace(/^Source text · /, '').replace(/ · \d+ words$/, '') || '—') : 'Generated';
-    const mode = t.mode === 'Adapt' ? (t.dir || 'adaptation').replace(/^./, c => c.toUpperCase()) : 'Generation';
-    return `<tr><td title="Task ${t.id} · ${esc(t.srcLabel || '')}">${esc(doc)}</td><td>${mode}</td><td>${t.mode === 'Adapt' ? srcTxt(t) + ' → ' + t.level : t.level}</td><td>${esc(t.language || S.settings.language)}</td><td>${t.batch || '—'}</td><td>${t.ev.best || '—'}</td>
-    <td><span class="${label[t.status][1]}">${label[t.status][0]}</span></td>
-    <td style="text-align:right">${t.status === 'to-evaluate' ? `<button class="btn outline" style="height:36px" data-eval="${t.id}">Evaluate</button>` : t.status === 'adapting' ? `<button class="btn outline" style="height:36px" data-resume="${t.id}">Resume adapting</button>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="8" class="muted">No task here.</td></tr>`}
+  <div class="row between" style="min-height:36px"><div class="row"><span class="muted">${S.homeTab === 'all' ? 'All tasks' : 'Filtered: ' + label[S.homeTab][0]}</span>${S.homeTab !== 'all' ? '<button class="small" data-htab="all">Show all</button>' : ''}</div>${judgeBar()}</div>
+  <div class="card scroll" style="padding:0"><table style="min-width:1050px;table-layout:fixed"><colgroup><col style="width:16%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:12%"><col style="width:12%"><col style="width:13%"><col style="width:6%"></colgroup><thead><tr>${th('doc', 'Document')}${th('mode', 'Mode')}${th('level', 'Level')}${th('lang', 'Language')}${th('batch', 'Batch')}${th('choice', 'Choice')}${th('status', 'Status')}${th('added', 'Added')}<th><span style="position:absolute;left:-9999px">Action</span></th><th><span style="position:absolute;left:-9999px">Delete</span></th></tr></thead><tbody>
+  ${sorted.map(t => `<tr><td title="Task ${t.id} · ${esc(t.srcLabel || '')}${isAdmin() && !t.simulated ? costTip(t) : ''}">${esc(docOf(t) || '—')}</td><td>${modeOf(t)}</td><td>${t.mode === 'Adapt' ? srcTxt(t) + ' → ' + t.level : t.level}</td><td>${esc(t.language || S.settings.language)}</td><td>${t.batch || '—'}</td><td>${t.ev.best || '—'}</td>
+    <td>${statusCell(t)}</td><td>${fmtDate(t.created) || '—'}</td>
+    <td style="text-align:right">${t.status === 'to-evaluate' ? `<button class="btn outline" style="height:36px" data-eval="${t.id}">Evaluate</button>` : t.status === 'adapting' ? `<button class="btn outline" style="height:36px" data-resume="${t.id}" ${adaptOpen() ? '' : 'disabled title="Adapt is temporarily disabled for annotators"'}>Resume adapting</button>` : t.status === 'done' ? (isAdmin() ? `<button class="btn outline" style="height:36px" data-reopen="${t.id}" title="Reopen this validated task to change it">Reopen</button>` : `<button class="btn outline" style="height:36px" data-viewdone="${t.id}" title="See this validated task (read only)">View</button>`) : ''}</td>
+    <td style="text-align:center">${delBtn(t)}</td></tr>`).join('') || `<tr><td colspan="10" class="muted">No task here.</td></tr>`}
   </tbody></table></div>`;
 }
 
 /* ---------- 1 Corpus ---------- */
 function viewCorpus() {
-  if (!isAdmin()) {
-    const got = [...new Set(S.tasks.filter(t => t.batch).map(t => t.batch))];
-    return `<div class="row between"><h1>Corpus</h1>
-    <div class="row"><label class="btn" for="batchIn" style="display:inline-flex;align-items:center;cursor:pointer">Import a batch</label><input type="file" id="batchIn" accept=".json,application/json" style="position:absolute;left:-9999px">
-      <button class="btn" data-exportres="1">Export my results</button></div></div>
-    <p class="muted" style="margin:0;font-size:13px">${got.length ? 'Batches received: ' + got.join(', ') + '. ' : ''}Import the batch file sent by the administrator, evaluate and adapt each text, then export your results and send the file back.</p>
-    ${processedList()}`;
-  }
   return `<div class="row between"><h1>Corpus</h1>
     <div class="row"><button class="btn ${S.newMode === 'Adapt' ? 'primary' : ''}" data-new="Adapt">Load a new text</button><button class="btn ${S.newMode === 'Generate' ? 'primary' : ''}" data-new="Generate">Generate from a brief</button></div></div>
   ${S.newMode ? newForm() : ''}
-  ${processedList()}
   ${batchesCard()}`;
 }
-function processedList() {
-  const done = S.tasks.filter(t => ['to-evaluate', 'adapting', 'done'].includes(t.status));
-  const label = { 'to-evaluate': ['To evaluate', 'chip'], adapting: ['To adapt', 'chip warn'], done: ['Validated', 'chip ok'] };
-  const miss = isAdmin() ? judgeMissing().filter(t => !S.judging[t.id]).length : 0, running = Object.keys(S.judging).length;
-  return `<div class="row between" style="min-height:36px"><h2>Texts already processed</h2>${isAdmin() ? `<div class="row"><span class="muted">${running ? `LLM judge running on ${running} text${running === 1 ? '' : 's'}…` : !judgeReady() ? 'LLM judge: set the Judge model and key in Settings.' : miss ? '' : 'LLM judge up to date.'}</span>${miss && judgeReady() ? `<button class="btn" style="height:34px" data-runjudge="1">Run the LLM judge (${miss} text${miss === 1 ? '' : 's'})</button>` : ''}</div>` : ''}</div>
-  <div class="card scroll" style="padding:0"><table style="min-width:900px;table-layout:fixed"><colgroup><col style="width:8%"><col style="width:9%"><col style="width:10%"><col style="width:8%"><col style="width:30%"><col style="width:13%"><col style="width:14%"><col style="width:8%"></colgroup><thead><tr><th>Task</th><th>Mode</th><th>Level</th><th>Choice</th><th>Final version</th><th>Status</th><th><span style="position:absolute;left:-9999px">Action</span></th><th><span style="position:absolute;left:-9999px">Delete</span></th></tr></thead><tbody>
-  ${done.map(t => `<tr><td title="${isAdmin() && !t.simulated ? (c => `Cost: ${fmtUsd(c.total.usd)} (${c.total.kind}${c.total.missing ? ', ' + c.total.missing + ' call(s) without price' : ''}) · A ${fmtUsd(c.A && c.A.usd)} · B ${fmtUsd(c.B && c.B.usd)} · judge ${fmtUsd(c.judge.usd)}${c.estimate ? ' · estimate ' + fmtUsd(c.estimate.usd) : ''}`)(taskCosts(t)) : ''}">Task ${t.id}${t.batch ? ` <span class="chip">${t.batch}</span>` : ''}</td><td>${t.mode}</td><td>${t.mode === 'Adapt' ? srcTxt(t) + ' → ' + t.level : t.level}</td><td>${t.ev.best || '—'}</td>
-    <td>${t.status === 'done' ? esc((t.your || t[t.ev.best === 'B' ? 'B' : 'A'].text).slice(0, 70)) + '…' : '<span class="muted">not written yet</span>'}</td>
-    <td><span class="${label[t.status][1]}">${label[t.status][0]}</span></td>
-    <td style="text-align:right">${t.status === 'adapting' ? `<button class="btn outline" style="height:36px" data-resume="${t.id}">Resume adapting</button>` : t.status === 'to-evaluate' ? `<button class="btn outline" style="height:36px" data-eval="${t.id}">Evaluate</button>` : ''}</td>
-    <td style="text-align:center">${S.confirmDel === t.id ? `<button class="btn" style="height:32px;padding:0 8px;color:#b42318;border-color:#b42318" data-del="${t.id}" title="Click again to delete">Delete?</button>` : `<button class="small" data-del="${t.id}" title="Delete this text" aria-label="Delete task ${t.id}" style="font-size:16px;line-height:1">×</button>`}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No text processed yet.</td></tr>'}
-  </tbody></table></div>`;
+function judgeBar() {
+  if (!isAdmin()) return '';
+  const miss = judgeMissing().filter(t => !S.judging[t.id]).length, running = Object.keys(S.judging).length;
+  return `<div class="row"><span class="muted">${!judgeReady() ? 'LLM judge: set the Judge model and key in Settings.' : miss || running ? '' : 'LLM judge up to date.'}</span>${miss && judgeReady() ? `<button class="btn" style="height:34px" data-runjudge="1">Run the LLM judge (${miss} text${miss === 1 ? '' : 's'})</button>` : ''}</div>`;
+}
+function costTip(t) {
+  const c = taskCosts(t);
+  return ` · Cost: ${fmtUsd(c.total.usd)} (${c.total.kind}${c.total.missing ? ', ' + c.total.missing + ' call(s) without price' : ''}) · A ${fmtUsd(c.A && c.A.usd)} · B ${fmtUsd(c.B && c.B.usd)} · judge ${fmtUsd(c.judge.usd)}${c.estimate ? ' · estimate ' + fmtUsd(c.estimate.usd) : ''}`;
+}
+function delBtn(t) {
+  return S.confirmDel === t.id ? `<button class="btn" style="height:32px;padding:0 8px;color:#b42318;border-color:#b42318" data-del="${t.id}" title="Click again to delete">Delete?</button>` : `<button class="small" data-del="${t.id}" title="Delete this text" aria-label="Delete task ${t.id}" style="font-size:16px;line-height:1">×</button>`;
 }
 function selectWithOther(id, list, value, other, label) {
   const isOther = value === '__other';
@@ -910,27 +1044,26 @@ function selectWithOther(id, list, value, other, label) {
 }
 function newForm() {
   const common = `<div class="grid2">
-      <div class="f">Target level<div class="row" style="gap:6px" role="group" aria-label="Target level">${LEVELS.map(l => `<button class="opt ${S.level === l ? 'on' : ''}" aria-pressed="${S.level === l}" data-lvl="${l}">${l}</button>`).join('')}</div></div>
-      <label class="f"><span>Model pair <span class="muted">· Auto keeps the pairs and the A/B positions balanced.</span></span><select id="pairSel"><option value="Auto" ${S.pair === 'Auto' ? 'selected' : ''}>Auto (next in rotation)</option>${(() => { const g = readyGenerators(), o = []; for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) o.push(genName(g[i]) + ' vs ' + genName(g[j])); return o.map(x => `<option ${S.pair === x ? 'selected' : ''}>${x}</option>`).join(''); })()}</select>${readyGenerators().length < 2 ? '<span class="muted">No model is set up yet: add model IDs and API keys in Settings.</span>' : ''}</label></div>`;
+      <div class="f" style="padding-top:21px"><div class="row" style="gap:6px" role="group" aria-label="Target level"><span class="lvltag" aria-hidden="true">Target level</span>${LEVELS.map(l => `<button class="opt ${S.level === l ? 'on' : ''}" aria-pressed="${S.level === l}" data-lvl="${l}">${l}</button>`).join('')}</div></div>
+      <label class="f"><span>Model pair <span class="muted">· Auto keeps the pairs and the A/B positions balanced.</span></span><select id="pairSel"><option value="Auto" ${S.pair === 'Auto' ? 'selected' : ''}>Auto (next in rotation)</option>${(() => { if (!isAdmin()) return ''; const g = readyGenerators(), o = []; for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) o.push(genName(g[i]) + ' vs ' + genName(g[j])); g.forEach(x => o.push(genName(x) + ' only (no B)')); return o.map(x => `<option ${S.pair === x ? 'selected' : ''}>${x}</option>`).join(''); })()}</select>${familyClash() && readyGenerators().length ? `<span style="font-size:12px;color:var(--warn)">${isAdmin() ? `Warning: the judge and a generator are both ${esc(familyClash())} (see Settings).` : 'Warning: the model configuration should be checked by the administrator.'}</span>` : !readyGenerators().length ? `<span class="muted">${isAdmin() ? 'No model is set up yet: add model IDs and API keys in Settings.' : 'No model is set up yet: ask the administrator.'}</span>` : readyGenerators().length === 1 ? '<span class="muted">Only one generator is ready: each text gets version A only, B is absent.</span>' : ''}</label></div>`;
   const errLine = S.formErr ? `<span class="err">${esc(S.formErr)}</span>` : '';
   if (S.newMode === 'Adapt') return `<section class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="row between"><h2>Load a new text</h2><button class="small" data-new="">Close</button></div>
     <div class="row"><label class="btn outline" for="fileIn" style="display:inline-flex;align-items:center;cursor:pointer">Choose a text file from your computer</label>
       <input type="file" id="fileIn" accept=".txt,text/plain" style="position:absolute;left:-9999px">
-      ${S.fileErr && !S.file ? `<span class="err">${esc(S.fileErr)}</span>` : `<span class="muted">${S.file ? esc(S.file.name) + ' · ' + S.file.words + ' words' : 'Plain text (.txt)'}</span>`}</div>
-    ${S.file ? `<div style="max-height:260px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.6;white-space:pre-line">${esc(S.file.text)}</div>
-    <div class="f">Source level<div class="row" style="gap:6px" role="group" aria-label="Source level">${LEVELS.map(l => `<button class="opt ${S.srcLevel === l ? 'on' : ''}" aria-pressed="${S.srcLevel === l}" data-srclvl="${l}">${l}</button>`).join('')}
-      <button class="opt ${S.srcLevel === 'Unknown' || S.srcLevelSource === 'estimated' ? 'on' : ''}" style="margin-left:8px" data-estimate="1" ${S.estimating ? 'disabled' : ''} title="${judgeReady() ? 'The LLM judge estimates the level; you can correct it' : 'No Judge model in Settings: the level is recorded as unknown'}">${S.estimating ? 'Estimating…' : 'Unknown? Estimate with the LLM'}</button>
-      ${S.estimate ? (S.estimate.error ? `<span class="err" title="${esc(S.estimate.error)}">Estimate failed: level recorded as unknown</span>` : `<span class="muted" title="${esc(S.estimate.reason || '')}">Estimated by the LLM (${esc(S.estimate.model)}): <b>${S.estimate.level}</b></span>`) : S.srcLevel === 'Unknown' ? '<span class="muted">No Judge model: level recorded as unknown</span>' : ''}</div>
-      <div style="height:36px;margin-top:6px;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap"><span class="chip">Direction: ${formDirection() || 'choose a target level'}</span>${formDirection() === 'adaptation' ? `<span class="muted">${S.srcLevel === 'Unknown' ? 'source level unknown' : `source and target are both ${S.level}`}: the models simplify or enrich as needed</span>` : ''}</div></div>` : ''}
+      ${S.fileErr && !S.file ? `<span class="err">${esc(S.fileErr)}</span>` : `<span class="muted">${S.file ? esc(S.file.name) + ' · <span id="srcWords">' + S.file.words + '</span> words' + (S.file.edited ? ' · edited' : '') : 'Plain text (.txt)'}</span>`}</div>
+    ${S.file ? `<label for="srcEdit" style="position:absolute;left:-9999px">Loaded text, editable</label><textarea id="srcEdit" style="height:260px;resize:vertical;padding:10px;border:1px solid var(--line2);border-radius:8px;font:inherit;font-size:13px;line-height:1.6" title="You can edit the loaded text before generating">${esc(S.file.text)}</textarea>
+    <div class="f"><div class="row" style="gap:6px" role="group" aria-label="Source level"><span class="lvltag" aria-hidden="true">Source level</span>${LEVELS.map(l => `<button class="opt ${S.srcLevel === l ? 'on' : ''}" aria-pressed="${S.srcLevel === l}" data-srclvl="${l}">${l}</button>`).join('')}
+      <button class="opt ${S.srcLevel === 'Unknown' || S.srcLevelSource === 'estimated' ? 'on' : ''}" style="margin-left:8px" data-estimate="1" ${S.estimating || !isAdmin() ? 'disabled' : ''} title="${judgeReady() ? 'The LLM judge estimates the level; you can correct it' : 'No Judge model in Settings: the level is recorded as unknown'}">${S.estimating ? 'Estimating…' : 'Unknown? Estimate with the LLM'}</button>
+      ${S.estimate ? (S.estimate.error ? `<span class="err" title="${esc(S.estimate.error)}">Estimate failed: level recorded as unknown</span>` : `<span class="muted" title="${esc(S.estimate.reason || '')}">Estimated by the LLM (${esc(S.estimate.model)}): <b>${S.estimate.level}</b></span>`) : S.srcLevel === 'Unknown' || !isAdmin() ? `<span class="muted" style="${isAdmin() ? '' : 'opacity:.45'}">No Judge model: level recorded as unknown</span>` : ''}</div></div>` : ''}
     ${common}${errLine}
-    <div class="row"><button class="btn primary" data-create="FR-Adapt" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Generating two versions…' : 'Generate two versions'}</button><span class="muted">Model, version, temperature, seed, prompt and date are logged.</span></div></section>`;
+    <div class="row"><button class="btn primary" data-create="FR-Adapt" ${S.busy ? 'disabled' : ''}>Generate two versions</button><span class="chip" style="min-width:190px;visibility:${S.file && formDirection() ? 'visible' : 'hidden'}" title="${formDirection() === 'adaptation' ? (S.srcLevel === 'Unknown' ? 'Source level unknown' : `Source and target are both ${S.level}`) + ': the models simplify or enrich as needed' : ''}">Direction: ${formDirection() ? formDirection().charAt(0).toUpperCase() + formDirection().slice(1) : '—'}</span><span class="busyline" style="opacity:${S.busy ? 1 : 0}" role="status" aria-live="polite">${S.busy ? '<span class="spin" aria-hidden="true"></span>Generating…' : ''}</span><span class="muted">Model, version, temperature, seed, prompt and date are logged.</span><span class="row" style="margin-left:auto;gap:6px"><span class="muted">Prompt</span><span class="chip">${promptVersion()}</span><button class="small" data-pmodal="adapt">${isAdmin() ? 'Edit' : 'View'}</button></span></div></section>`;
   return `<section class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="row between"><h2>Generate from a brief</h2><div class="row"><button class="btn outline" style="height:32px" data-brief="1">Random brief</button><button class="small" data-new="">Close</button></div></div>
-    <div class="grid2"><div style="display:flex;flex-direction:column;gap:8px">${selectWithOther('theme', THEMES, S.theme, S.themeOther, 'Theme')}</div><div style="display:flex;flex-direction:column;gap:8px">${selectWithOther('type', TYPES, S.type, S.typeOther, 'Text type')}</div></div>
+    <div class="grid3"><div style="display:flex;flex-direction:column;gap:8px">${selectWithOther('theme', THEMES, S.theme, S.themeOther, 'Theme')}</div><div style="display:flex;flex-direction:column;gap:8px">${selectWithOther('type', TYPES, S.type, S.typeOther, 'Text type')}</div><div style="display:flex;flex-direction:column;gap:8px">${selectWithOther('audience', AUDIENCES, S.audience, S.audienceOther, 'Audience profile')}</div></div>
     <label class="f">Situation · who writes, to whom, for what purpose<input type="text" id="situation" value="${esc(S.situation)}"></label>
     ${common}${errLine}
-    <div class="row"><button class="btn primary" data-create="FR-Generate" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Generating two versions…' : 'Generate two versions'}</button><span class="muted">Short formats (signs, posters, menus, timetables) are not offered.</span></div></section>`;
+    <div class="row"><button class="btn primary" data-create="FR-Generate" ${S.busy ? 'disabled' : ''}>Generate two versions</button><span class="busyline" style="opacity:${S.busy ? 1 : 0}" role="status" aria-live="polite">${S.busy ? '<span class="spin" aria-hidden="true"></span>Generating…' : ''}</span><span class="muted">Short formats (signs, posters, menus, timetables) are not offered.</span><span class="row" style="margin-left:auto;gap:6px"><span class="muted">Prompt</span><span class="chip">${promptVersion()}</span><button class="small" data-pmodal="generate">${isAdmin() ? 'Edit' : 'View'}</button></span></div></section>`;
 }
 
 /* ---------- 2 Evaluate ---------- */
@@ -954,47 +1087,48 @@ function viewEvaluate() {
   const bests = [['A', 'A'], ['Equal', 'Equal'], ['B', 'B']];
   const allRated = isComplete(t);
   return `${taskChips(t)}
-  <div class="cols three">${col('A')}${sourceCol(t)}${col('B')}</div>
+  <div class="cols three">${col('A')}${sourceCol(t)}${t.single ? absentCol(t) : col('B')}</div>
   <div class="card" style="display:flex;flex-direction:column;gap:10px">
-    <div class="row"><span class="muted" style="font-size:13px">Better version</span>${bests.map(b => `<button class="opt ${t.ev.best === b[0] ? 'on' : ''}" aria-pressed="${t.ev.best === b[0]}" data-best="${b[0]}" ${locked || !allRated ? 'disabled' : ''}>${b[1]}</button>`).join('')}
+    <div class="row"><span class="muted" style="font-size:13px">Better version</span>${bests.map(b => `<button class="opt ${t.ev.best === b[0] ? 'on' : ''}" aria-pressed="${t.ev.best === b[0]}" data-best="${b[0]}" ${locked || !allRated || t.single ? 'disabled' : ''}>${b[1]}</button>`).join('')}
       <label class="f" style="flex:1 1 280px;flex-direction:row;align-items:center;gap:8px">Why (optional)<input type="text" id="why" value="${esc(t.ev.why)}" ${locked ? 'readonly' : ''} placeholder="Closer to the target level, meaning complete" style="flex:1;min-width:0"></label></div>
-    <div class="row between"><span class="${S.err ? 'err' : 'muted'}">${S.err ? esc(S.err) : locked ? 'Evaluation validated: your choices are kept and can no longer be changed.' : (t.ev.best && !t.ev.bestManual ? 'Better version pre-selected from your ratings; change it if needed.' : !allRated ? 'Rate all criteria for A and B: the better version is then selected automatically, and you can change it.' : isAdmin() && t.A.model ? 'Administrator: model names are shown; your evaluation is recorded as not blind.' : 'The LLM judge is shown in Adapt, after you validate.')}</span>
+    <div class="row between"><span class="${S.err ? 'err' : 'muted'}">${S.err ? esc(S.err) : t.single && !locked ? 'Single version: rate A; A is chosen by default and the LLM judge is not used.' : locked ? 'Evaluation validated: your choices are kept and can no longer be changed.' : (t.ev.best && !t.ev.bestManual ? 'Better version pre-selected from your ratings; change it if needed.' : !allRated ? 'Rate all criteria for A and B: the better version is then selected automatically, and you can change it.' : isAdmin() && t.A.model ? 'Administrator: model names are shown; your evaluation is recorded as not blind.' : 'The LLM judge is shown in Adapt, after you validate.')}</span>
       ${locked ? '<button class="btn primary" data-go="adapt">Continue in Adapt</button>' : '<button class="btn primary" data-validate-eval="1">Validate evaluation</button>'}</div></div>`;
 }
 
 /* ---------- 3 Adapt ---------- */
 function viewAdapt() {
   const t = cur();
-  if (!t || t.status !== 'adapting') return `<div class="card empty"><h2>Nothing to adapt yet</h2><p>Validate an evaluation first, or resume a task marked To adapt in Home or Corpus.</p><button class="btn primary" data-go="evaluate">Go to Evaluate</button></div>`;
+  const ro = !!(t && S.viewOnly && t.status === 'done');
+  if (!t || (t.status !== 'adapting' && !ro)) return `<div class="card empty"><h2>Nothing to adapt yet</h2><p>Validate an evaluation first, or resume a task marked To adapt in Home or Corpus.</p><button class="btn primary" data-go="evaluate">Go to Evaluate</button></div>`;
   const ink = x => `<b style="color:var(--ink)">${x}</b>`;
   const match = same => `<span class="chip ${same ? 'ok' : 'warn'}">${same ? 'Same' : 'Different'}</span>`;
   const cell = (html, mid) => `<div class="card" style="font-size:13px;color:var(--muted);min-width:0;padding:12px 16px;${mid ? 'border-color:var(--accent);' : ''}">${html}</div>`;
   const bestTxt = { A: 'A', B: 'B', Equal: 'Equal' }[t.ev.best];
   const jName = t.judge ? t.judge.family : t.simulated ? JUDGE : (judgeModel() && judgeModel().modelId ? familyOf(judgeModel()) : 'LLM');
-  const jNone = !isAdmin() ? '<span class="muted">kept by the administrator</span>' : S.judging[t.id] ? '<span class="muted">running…</span>'
+  const jNone = t.single ? '<span class="muted">not used (single version)</span>' : !isAdmin() ? '<span class="muted">kept by the administrator</span>' : S.judging[t.id] ? '<span class="muted">running…</span>'
     : S.judgeErr[t.id] ? `<span class="err" title="${esc(S.judgeErr[t.id])}">failed</span> <button class="small" data-runjudge="1">Retry</button>`
     : !judgeReady() ? '<span class="muted">no judge model in Settings</span>' : '<span class="muted">not available</span> <button class="small" data-runjudge="1">Run</button>';
   const jl = v => t[v].judgeLevel ? ink(t[v].judgeLevel + ', ' + t[v].judgeDir.toLowerCase()) : jNone;
-  const lvlCell = v => cell(`<span>Level of ${v} · you: ${ink(t.ev.r[v + '1'] + ', ' + t.ev.r[v + 'd'].toLowerCase())} · LLM judge (${esc(jName)}): ${jl(v)}</span>`);
+  const lvlCell = v => t.single && v === 'B' ? cell('<span>Version B · absent (single model)</span>') : cell(`<span>Level of ${v} · you: ${ink(t.ev.r[v + '1'] + ', ' + t.ev.r[v + 'd'].toLowerCase())} · LLM judge (${esc(jName)}): ${jl(v)}</span>`);
   const band = `<div class="cols three" aria-label="Your choices and the LLM judge's">
     ${lvlCell('A')}
-    ${cell(`<span>Better version · you: ${ink(bestTxt)} · LLM judge (${esc(jName)}): ${t.judgePick ? ink(t.judgePick) + (t.judge && !t.judge.consistent ? ' <span class="muted" title="The two readings, in A/B and B/A order, disagreed">(order-dependent)</span>' : '') : jNone}</span>`, true)}
+    ${t.single ? cell(`<span>Better version · ${ink('A')} (only version) · no LLM judge for a single version</span>`, true) : cell(`<span>Better version · you: ${ink(bestTxt)} · LLM judge (${esc(jName)}): ${t.judgePick ? ink(t.judgePick) + (t.judge && !t.judge.consistent ? ' <span class="muted" title="The two readings, in A/B and B/A order, disagreed">(order-dependent)</span>' : '') : jNone}</span>`, true)}
     ${lvlCell('B')}</div>`;
   ensureEdits(t);
   const col = v => { const changed = t.edit[v] !== t[v].text, fin = t.finalSide === v;
     return `<section class="card ver" aria-label="Version ${v}" style="${fin ? 'border:2px solid var(--accent);padding:15px' : ''}">
-      <div class="row between" style="height:32px"><span class="row" style="gap:8px"><h2>Version ${v}</h2><span class="muted">${t[v].model || ''}</span></span>
-        <span class="row" style="gap:6px"><button class="small" data-restore="${v}" ${changed ? '' : 'disabled'} title="Back to the generated text">Restore original</button>
-        <button class="opt ${fin ? 'on' : ''}" aria-pressed="${fin}" data-final="${v}" title="${fin ? 'This version goes to the corpus' : 'Use this version as the final one'}">${fin ? 'Final' : 'Use as final'}</button></span></div>
+      <div class="row between" style="height:32px"><span class="row" style="gap:8px"><h2>Version ${v}</h2><span class="muted">${isAdmin() ? t[v].model || '' : ''}</span></span>
+        <span class="row" style="gap:6px"><button class="small" data-restore="${v}" ${changed && !ro ? '' : 'disabled'} title="Back to the generated text">Restore original</button>
+        <button class="opt ${fin ? 'on' : ''}" aria-pressed="${fin}" data-final="${v}" ${ro ? 'disabled' : ''} title="${fin ? 'This version goes to the corpus' : 'Use this version as the final one'}">${fin ? 'Final' : 'Use as final'}</button></span></div>
       <label for="edit${v}" style="position:absolute;left:-9999px">Version ${v}, editable</label>
-      <textarea id="edit${v}" class="body edit" data-edit="${v}">${esc(t.edit[v])}</textarea>
+      <textarea id="edit${v}" class="body edit" data-edit="${v}" ${ro ? 'readonly' : ''}>${esc(t.edit[v])}</textarea>
       <div class="row" style="gap:4px;min-height:56px;align-content:flex-start" id="chips${v}">${liveChips(t, t.edit[v])}</div></section>`; };
   return `${taskChips(t)}
-  <div class="cols three" id="adaptCols">${col('A')}${sourceCol(t, true)}${col('B')}</div>
+  <div class="cols three" id="adaptCols">${col('A')}${sourceCol(t, true)}${t.single ? absentCol(t, true) : col('B')}</div>
   ${band}
   <div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:6px">
     ${S.yourErr ? `<span class="err">${esc(S.yourErr)}</span>` : ''}
-    <button class="btn primary" data-corpus="1" style="height:44px;min-width:260px">${t.finalSide ? `Validate version ${t.finalSide} for corpus` : 'Choose the final version'}</button></div>`;
+    ${ro ? `<span class="muted">Validated${t.validatedAt ? ' on ' + fmtDate(t.validatedAt) : ''} · read only</span><button class="btn" data-go="home" style="height:44px;min-width:260px">Back to Home</button>` : `<button class="btn primary" data-corpus="1" style="height:44px;min-width:260px">${t.finalSide ? `Validate version ${t.finalSide} for corpus` : 'Choose the final version'}</button>`}</div>`;
 }
 
 /* ---------- Admin views ---------- */
@@ -1009,13 +1143,19 @@ function viewSettings() {
   ${isAdmin() ? `<div class="card" style="padding:0"><h2 style="padding:16px 16px 4px">LLMs</h2><div class="scroll"><table style="min-width:900px;table-layout:fixed"><colgroup><col style="width:9%"><col style="width:13%"><col style="width:23%"><col style="width:14%"><col style="width:8%"><col style="width:8%"><col style="width:25%"></colgroup><thead><tr><th>Role</th><th>Provider</th><th>Model ID</th><th>API key</th><th title="Price per million input tokens, in US dollars">$ / 1M in</th><th title="Price per million output tokens, in US dollars">$ / 1M out</th><th>Connection</th></tr></thead><tbody>
   ${M.map((m, i) => `<tr><td>${m.role}</td><td><select data-mp="${i}" style="height:36px;width:100%">${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}" ${m.providerType === k ? 'selected' : ''}>${p.label}</option>`).join('')}</select></td><td><input type="text" data-mv="${i}" value="${esc(m.modelId)}" placeholder="${m.providerType === 'openrouter' ? 'provider/model' : 'model name'}" style="height:36px;width:100%"></td><td><input type="password" data-mk="${i}" value="${esc(S.keys[m.model] || '')}" placeholder="${m.providerType === 'ollama' ? 'not needed' : 'stored in this browser only'}" style="height:36px;width:100%" autocomplete="off"></td>${['In', 'Out'].map(k => `<td><input type="text" inputmode="decimal" data-price${k.toLowerCase()}="${i}" value="${esc(m['price' + k])}" placeholder="${m.providerType === 'openrouter' ? 'on Test' : m.providerType === 'ollama' ? '0' : 'manual'}" title="${m.priceAuto ? 'Filled from the OpenRouter price list' : m['price' + k] ? 'Entered by hand' : m.providerType === 'openrouter' ? 'Filled when you click Test' : 'Enter the price from the provider price list'}" style="height:36px;width:100%;${m.priceAuto ? 'color:var(--muted)' : ''}"></td>`).join('')}<td><div style="display:flex;gap:8px;align-items:center"><button class="btn" style="height:36px;width:64px;flex:none;padding:0" data-test="${i}">Test</button><span title="${esc((S.testFull || {})[i] || '')}" style="flex:1;min-width:0;height:36px;line-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${(S.testMsg[i] || '').startsWith('OK') ? 'color:var(--ok);background:var(--okBg)' : (S.testMsg[i] || '').startsWith('Testing') || !S.testMsg[i] ? 'color:var(--muted)' : 'color:var(--err);background:var(--errBg)'}">${esc(S.testMsg[i] || 'Test result')}</span></div></td></tr>`).join('')}</tbody></table></div>
   <div style="display:flex;flex-direction:column;gap:10px;padding:12px 16px;border-top:1px solid var(--line)">
+  <div style="min-height:18px;font-size:12px;${familyClash() ? 'color:var(--warn)' : ''}" class="${familyClash() ? '' : 'muted'}">${familyClash() ? `<b>Warning:</b> the judge and a generator are both ${esc(familyClash())}. The judge may favour its own family's texts; a judge from another family is recommended. Generation and the judge still run.` : 'The judge should come from a different model family than the generators.'}</div>
   <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Generation temperature<input type="text" id="tempIn" value="${S.settings.temperature}" style="height:36px;width:70px"></label><span class="muted">Same for both generators; logged with every version. The judge always uses 0.</span></div>
-  <div class="grid2"><button class="btn" data-savekeys="1" style="width:100%">Save my keys</button><button class="btn" data-forgetkeys="1" style="width:100%">Forget my keys</button></div><div class="row">
-    <span class="muted" id="testMsg">${S.keysSaved ? 'Keys saved in this browser: they stay after you close the page. Use Forget my keys on a shared computer.' : 'Keys used for this session only: they are lost when the page closes, unless you click Save my keys.'} Keys are never sent anywhere except to the model providers, and never included in backups or exports.</span></div></div>
+  <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Repeat penalty (Ollama)<input type="text" id="rpIn" value="${S.settings.repeatPenalty}" style="height:36px;width:70px"></label><span class="muted">Between 1 and 2 (default 1.1). Sent as repeat_penalty to Ollama generators only, not to the judge; logged with every version.</span></div>
+  <div class="grid3"><label class="btn" for="cfgIn" style="width:100%;display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Load a configuration</label><input type="file" id="cfgIn" accept=".json,application/json" style="position:absolute;left:-9999px">
+    <button class="btn" data-cfgsave="1" style="width:100%">Save this configuration</button>
+    <button class="btn" data-cfgforget="1" style="width:100%;${S.confirmForget ? 'border-color:var(--err);color:var(--err)' : ''}">${S.confirmForget ? 'Click again to forget the configuration' : 'Forget my configuration'}</button></div>
+  <div style="min-height:18px;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis" title="${esc(S.cfgMsg || '')}" class="${S.cfgErr ? 'err' : 'muted'}">${esc(S.cfgMsg || '')}</div>
+  <span class="err" style="font-size:12px"><b>Warning:</b> a saved configuration file contains your API keys in clear text. Do not share it, send it or put it online.</span>
+  <div class="row"><span class="muted" id="testMsg">${S.keysSaved ? 'Keys saved in this browser until you click Forget my configuration.' : 'API keys are kept for this session only: save the configuration and load it next time.'} Keys are never sent anywhere except to the model providers, and never included in backups or exports.</span></div></div>
   </div>
   ${profileCard()}
   ${promptCard()}
-` : profileCard()}
+` : profileCard() + promptCard()}
   <div class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Data</h2>
     <span class="muted" style="font-size:13px">Saved automatically in ${where}. Save a backup regularly: clearing the browser's data deletes it.</span>
     <div class="row"><button class="btn" data-backup="1">Save a backup (JSON)</button>
@@ -1042,11 +1182,12 @@ function viewGuide() {
   return `<h1>Guide</h1>
   <p class="muted" style="margin:0;font-size:13px">Everything an annotator needs, from the project specification. Texts are for reading comprehension: texts only, no questions.</p>
   ${sec('How a task works', `<ul style="margin:0;padding-left:20px">
-    <li><b>Home</b> shows where you stand (validated texts, texts to evaluate, texts to adapt; click a card to filter) and lists every task: document (file name, or Generated), mode (simplification, complexification, adaptation or generation), source and target levels, language, batch, better version and status.</li>
-    <li><b>Corpus</b>: load a text from your computer (adaptation) or fill in a brief (generation); the texts already processed are listed below. Two models, drawn in rotation, each write one version with the same prompt. If you do not know the source level, click <b>Unknown? Estimate with the LLM</b>: the judge proposes a level, which you can correct, and the direction follows. The direction is <b>simplification</b> or <b>complexification</b>, or <b>adaptation</b> when the source level is unknown or equal to the target: the models then simplify or enrich as needed, to fit the level profile. The export records whether the level was given, estimated or unknown.</li>
+    <li><b>Home</b> shows where you stand (validated texts, texts to evaluate, texts to adapt; click a card to filter) and lists every task: document (file name, or Generated), mode (simplification, complexification, adaptation or generation), source and target levels, language, batch, better version and status. Click a column header to sort the table. A validated task can be opened again: <b>Reopen</b> for the administrator, who can change it and validate it again (the judge then rates the new final version); <b>View</b> for annotators, read only.</li>
+    <li><b>Corpus</b>: load a text from your computer (adaptation; the loaded text can be edited before generating) or fill in a brief (generation): theme, text type, audience and situation, or <b>Random brief</b>. The texts already processed are listed in Home. Two models, drawn in rotation, each write one version with the same prompt; a small indicator shows that generation is running. The administrator can choose the model pair; for annotators the pair is always automatic and hidden. If only one generator is set up, each text gets version A only and B is marked absent; the LLM judge is then not used. The prompt button opens the prompt: <b>Edit</b> for the administrator, <b>View</b> (read only) for annotators. If you do not know the source level, click <b>Unknown? Estimate with the LLM</b>: the judge proposes a level, which you can correct, and the direction follows. The direction is <b>simplification</b> or <b>complexification</b>, or <b>adaptation</b> when the source level is unknown or equal to the target: the models then simplify or enrich as needed, to fit the level profile. The export records whether the level was given, estimated or unknown.</li>
     <li><b>Evaluate</b>: the source text (or the brief) is in the middle, read only, between versions A and B. Rate A and B without knowing the models (level, meaning or brief, grammar and naturalness; the administrator sees the model names, and his evaluations are recorded as not blind), then choose the better one (A, Equal or B); the reason is optional. Counts under each text (words, sentence length, paragraphs, connectors) are computed automatically.</li>
-    <li><b>Adapt</b>: the LLM judge's ratings appear, and the model names for the administrator (annotators never see them). Versions A and B become editable, with the source text in the middle. The version you chose as better is marked <b>Final</b>; edit it directly, copy and paste between A and B as you like, or click <b>Use as final</b> on the other one. <b>Restore original</b> brings back the generated text; the generated versions are always kept for the analysis. Then <b>Validate version A (or B) for corpus</b>: this step is required to finish the task. If you leave Adapt before validating, the task waits in Home as To adapt.</li><li><b>Analysis</b> (administrator only): model duels, level reached, human contribution, agreement, SARI and costs, with a CSV of all evaluations, and the <b>Export corpus (JSONL)</b> button for the final silver corpus. Costs are the amounts charged by OpenRouter, or tokens × the prices entered in Settings for the direct APIs. <b>Settings</b>: installation, level profiles, and data (backup, restore); for the administrator, also the LLMs (provider, model ID, key, prices per million tokens, filled on Test for OpenRouter, and a connection test), the generation temperature, keys and prompt. <b>Guide</b>: this page.</li></ul>`)}
-  ${sec('Roles and batches', `<ul style="margin:0;padding-left:20px"><li><b>Administrator</b>: sets up the models, generates the texts in Corpus, groups them into a <b>batch</b> and sends the batch file to the annotators. Imports their results files, sees the agreement between annotators, and exports the corpus with every annotator's versions.</li><li><b>Annotator</b>: no model or key needed. In Corpus, imports the batch file, evaluates and adapts each text as usual, then clicks <b>Export my results</b> and sends the file to the administrator. Model names stay hidden.</li><li>The role is chosen at first launch, shown in the header, and can be changed in Settings. To measure agreement, at least two annotators must receive the same batch.</li></ul>`)}
+    <li><b>Adapt</b>${ADAPT_FOR_ANNOTATORS ? '' : ' <span class="muted">(temporarily disabled for annotators)</span>'}: the LLM judge's ratings appear, and the model names for the administrator (annotators never see them). Versions A and B become editable, with the source text in the middle. The version you chose as better is marked <b>Final</b>; edit it directly, copy and paste between A and B as you like, or click <b>Use as final</b> on the other one. <b>Restore original</b> brings back the generated text; the generated versions are always kept for the analysis. Then <b>Validate version A (or B) for corpus</b>: this step is required to finish the task. If you leave Adapt before validating, the task waits in Home as To adapt.</li><li><b>Analysis</b> (administrator only): model duels, level reached, human contribution, agreement, SARI and costs, with a CSV of all evaluations, and the <b>Export corpus (JSONL)</b> button for the final silver corpus. Costs are the amounts charged by OpenRouter, or tokens × the prices entered in Settings for the direct APIs. <b>Settings</b>: installation, level profiles, and data (backup, restore); for the administrator, also the LLMs (provider, model ID, key, prices per million tokens, filled on Test for OpenRouter, and a connection test), the generation temperature, keys and prompt. The judge should come from a different model family than the generators (for example, not Qwen as both generator and judge): otherwise a warning is shown, but generation and the judge still run. <b>Guide</b>: this page.</li></ul>`)}
+  ${sec('Roles and batches', `<ul style="margin:0;padding-left:20px"><li><b>Administrator</b>: sets up the models, generates the texts in Corpus, groups them into a <b>batch</b> and sends the batch file to the annotators. Imports their results files, sees the agreement between annotators, and exports the corpus with every annotator's versions.</li><li><b>Annotator</b>: in Corpus, imports the batch file, evaluates and adapts each text as usual, then clicks <b>Export my results</b> and sends the file to the administrator. An annotator can also load or generate texts, if models are set up on the installation; these texts are not part of a batch and do not count in the agreement. Model names, model pairs and the LLM judge stay hidden; level profiles and prompts are read only.</li><li>The role is chosen at first launch, shown in the header, and can be changed in Settings. To measure agreement, at least two annotators must receive the same batch.</li></ul>`)}
+  ${sec('Where your data is saved', `<ul style="margin:0;padding-left:20px"><li><b>Nothing is sent to a server.</b> Texts, versions, evaluations, final versions, level profiles, prompts and settings are saved automatically in <b>this browser, on this computer</b> (IndexedDB, or localStorage if IndexedDB is not available; Settings → Data shows which one is used).</li><li>This storage belongs to <b>one browser, one browser profile and one address</b>: Chrome and Firefox do not share it, and the file opened from your computer and the version on GitHub Pages have separate data.</li><li><b>Clearing the browser's data deletes everything.</b> Save a backup regularly with <b>Settings → Data → Save a backup (JSON)</b>; you can restore it from the same place, also on another computer.</li><li><b>API keys</b> stay in memory for the session only, unless you save the configuration: they are then kept in this browser (localStorage). A saved configuration file contains the keys in clear text.</li><li>The files you exchange or export (batch files, results files, corpus JSONL, CSV) are downloaded where your browser saves files.</li></ul>`)}
   ${sec('Before you rate', `<ul style="margin:0;padding-left:20px"><li>Read the source text or the brief, then the target level in Settings → Level profiles.</li><li>Read both versions in full before rating.</li><li>Rate each version on its own, against the target level, not against the other version. Both can get the same score.</li><li>Do not look for the model names: they stay hidden during the evaluation.</li></ul>`)}
   ${sec('Rating scales (1 to 5, 5 = best)', tbl(['Score', 'Level', 'Meaning (adaptation) / brief (generation)', 'Grammar and naturalness'], [
     ['5', 'Fully at the target level; a learner of that level understands without help.', 'All key information, no forbidden addition, no misinterpretation. Brief: theme, type and situation all respected.', 'No errors; natural for a native speaker.'],
@@ -1065,13 +1206,14 @@ function viewGuide() {
 const DIRS = ['Too easy', 'On target', 'Too hard'];
 function isComplete(t) {
   const r = t.ev.r;
-  return ['A', 'B'].every(v => [1, 2, 3].every(i => r[v + i] !== undefined) && r[v + 'd']);
+  return (t.single ? ['A'] : ['A', 'B']).every(v => [1, 2, 3].every(i => r[v + i] !== undefined) && r[v + 'd']);
 }
 /* Better version pre-selected from the ratings: level first (closest to 3), then meaning or brief fit, then language. Editable. */
 function autoBest(t) {
   const r = t.ev.r, keys = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3'];
   if (t.ev.bestManual) return;
   if (!isComplete(t)) { t.ev.best = null; return; }
+  if (t.single) { t.ev.best = 'A'; return; } /* only version A: chosen by default */
   const score = v => [r[v + '1'], r[v + '2'], r[v + '3']];
   const a = score('A'), b = score('B');
   for (let i = 0; i < 3; i++) { if (a[i] > b[i]) { t.ev.best = 'A'; return; } if (b[i] > a[i]) { t.ev.best = 'B'; return; } }
@@ -1081,8 +1223,9 @@ function autoBest(t) {
 /* ---------- Render ---------- */
 function render() {
   renderNav();
+  if (S.view === 'adapt' && !adaptOpen() && !S.viewOnly) S.view = 'home';
   const v = { home: viewHome, corpus: viewCorpus, evaluate: viewEvaluate, adapt: viewAdapt, settings: viewSettings, guide: viewGuide, analysis: isAdmin() ? viewAnalysis : viewHome }[S.view];
-  $('view').innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${S.settings.roleChosen ? v() : viewWelcome()}</div>`;
+  $('view').innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${S.settings.roleChosen ? v() : viewWelcome()}</div>${S.pModal && S.view === 'corpus' ? promptModal() : ''}`;
   if (S.view === 'adapt' && S.animate) { S.animate = false; requestAnimationFrame(() => requestAnimationFrame(() => { const c = $('cols'); if (c) c.classList.add('open'); })); }
   save();
 }
@@ -1104,28 +1247,37 @@ document.addEventListener('click', e => {
   }
   if (d.go) { go(d.go, { toast: '' }); return; }
   if (d.new !== undefined) { S.newMode = d.new || null; S.level = null; S.fileErr = ''; S.toast = ''; S.formErr = ''; render(); return; }
-  if (d.brief) { S.brief = (S.brief + 1) % BRIEFS.length; const b = BRIEFS[S.brief]; S.theme = b[0]; S.type = b[1]; S.situation = b[2]; S.formErr = ''; render(); return; }
+  if (d.brief) { S.brief = (S.brief + 1) % BRIEFS.length; const b = BRIEFS[S.brief]; S.theme = b[0]; S.type = b[1]; S.situation = b[2]; S.audience = b[3] || AUDIENCES[0]; S.formErr = ''; render(); return; }
   if (d.create) {
     if (S.busy) return;
     if (d.create === 'FR-Adapt' && !S.file) { S.fileErr = 'Choose a text file first.'; render(); return; }
     if (!S.level) { S.formErr = 'Choose a target level first.'; render(); return; }
-    if (d.create === 'FR-Generate' && ((S.theme === '__other' && !S.themeOther.trim()) || (S.type === '__other' && !S.typeOther.trim()) || !S.situation.trim())) { S.formErr = 'Fill in the theme, the text type and the situation first.'; render(); return; }
-    const th = S.theme === '__other' ? S.themeOther.trim() : S.theme, ty = S.type === '__other' ? S.typeOther.trim() : S.type;
+    if (d.create === 'FR-Generate' && ((S.theme === '__other' && !S.themeOther.trim()) || (S.type === '__other' && !S.typeOther.trim()) || (S.audience === '__other' && !S.audienceOther.trim()) || !S.situation.trim())) { S.formErr = 'Fill in the theme, the text type, the audience and the situation first.'; render(); return; }
+    const th = S.theme === '__other' ? S.themeOther.trim() : S.theme, ty = S.type === '__other' ? S.typeOther.trim() : S.type, au = S.audience === '__other' ? S.audienceOther.trim() : S.audience;
     const spec = d.create === 'FR-Adapt'
-      ? { mode: 'Adapt', level: S.level, srcLevel: S.srcLevel, srcLevelSource: S.srcLevelSource, srcEstimate: S.estimate && !S.estimate.error ? S.estimate : null, direction: formDirection(), source: S.file.text, fileName: S.file.name, label: `Source text · ${S.file.name} · ${S.file.words} words` }
-      : { mode: 'Generate', level: S.level, brief: { theme: th, type: ty, situation: S.situation.trim() }, label: `Brief · ${th} · ${ty}` };
+      ? { mode: 'Adapt', level: S.level, srcLevel: S.srcLevel, srcLevelSource: S.srcLevelSource, srcEstimate: S.estimate && !S.estimate.error ? S.estimate : null, direction: formDirection(), source: S.file.text, fileName: S.file.name, sourceEdited: !!S.file.edited, label: `Source text · ${S.file.name}${S.file.edited ? ' (edited)' : ''} · ${S.file.words} words` }
+      : { mode: 'Generate', level: S.level, brief: { theme: th, type: ty, audience: au, situation: S.situation.trim() }, label: `Brief · ${th} · ${ty} · ${au}` };
     if (d.simulated) {
       const nt = newTask(d.create); nt.level = spec.level; nt.srcLabel = spec.label;
-      if (spec.mode === 'Adapt') { nt.src = spec.source; nt.sourceFile = spec.fileName; nt.srcLevel = spec.srcLevel; nt.srcLevelSource = spec.srcLevelSource; nt.srcEstimate = spec.srcEstimate; nt.dir = spec.direction; } else { nt.brief = spec.brief; nt.dir = ty; nt.src = `${spec.brief.situation}\nTheme: ${th} · Text type: ${ty}.`; }
+      if (spec.mode === 'Adapt') { nt.src = spec.source; nt.sourceFile = spec.fileName; nt.sourceEdited = !!spec.sourceEdited; nt.srcLevel = spec.srcLevel; nt.srcLevelSource = spec.srcLevelSource; nt.srcEstimate = spec.srcEstimate; nt.dir = spec.direction; } else { nt.brief = spec.brief; nt.dir = ty; nt.src = `${spec.brief.situation}\nTheme: ${th} · Text type: ${ty} · Audience: ${au}.`; }
       S.tasks.push(nt); S.newMode = null; S.file = null; S.formErr = ''; S.current = nt.id; go('evaluate'); return;
     }
-    S.busy = true; S.formErr = ''; render();
-    generateTask(spec).then(nt => { S.tasks.push(nt); queueJudge(nt); S.busy = false; S.newMode = null; S.file = null; S.current = nt.id; go('evaluate'); })
-      .catch(err => { S.busy = false; S.formErr = err.message; render(); });
+    S.busy = true; S.formErr = ''; S.seq += 1;
+    const ph = { id: S.seq, status: 'generating', created: new Date().toISOString(), simulated: false, language: S.settings.language, mode: spec.mode, level: spec.level, srcLevel: spec.srcLevel || null, srcLevelSource: spec.srcLevelSource || null,
+      dir: spec.mode === 'Adapt' ? spec.direction : spec.brief.type, srcLabel: spec.label, sourceFile: spec.fileName || null, A: null, B: null, ev: { r: {}, reg: {}, err: { A: [], B: [] }, best: null, why: '' }, your: '' };
+    S.tasks.push(ph); render();
+    generateTask(spec, ph.id).then(nt => { const i = S.tasks.indexOf(ph); S.busy = false; if (i < 0) { render(); return; } nt.created = ph.created; S.tasks[i] = nt; queueJudge(nt); S.newMode = null; S.file = null; S.current = nt.id; go('evaluate'); })
+      .catch(err => { S.tasks = S.tasks.filter(x => x !== ph); S.busy = false; S.formErr = err.message; render(); });
     return;
   }
 
   if (d.simulate) { const b = document.querySelector('[data-create]'); if (b) { b.dataset.simulated = '1'; b.click(); delete b.dataset.simulated; } return; }
+  if (d.pmodal) { S.pModal = d.pmodal; S.promptDraft = Object.assign({}, currentPrompts()); S.promptErr = ''; render(); const f = document.querySelector('#pmodal textarea'); if (f) f.focus(); return; }
+  if (d.pmclose) { S.pModal = null; S.promptDraft = null; S.promptErr = ''; render(); return; }
+  if (d.pmreset && isAdmin()) { const def = DEFAULT_PROMPTS[S.settings.language]; PMODAL_FIELDS[S.pModal].forEach(k => { S.promptDraft[k] = def[k]; }); S.promptErr = ''; render(); return; }
+  if (d.pmsave && isAdmin()) { const v = savePrompts(S.promptDraft); if (v) { S.toast = `Prompt saved as ${v}.`; S.pModal = null; S.promptDraft = null; } render(); return; }
+  if (d.sort) { const [tb, key] = d.sort.split('|'), defs = { home: { key: 'added', dir: -1 } }, curS = (S.sort || {})[tb] || defs[tb];
+    S.sort = Object.assign({}, S.sort, { [tb]: { key, dir: curS && curS.key === key ? -curS.dir : 1 } }); render(); return; }
   if (d.htab) { S.homeTab = S.homeTab === d.htab ? 'all' : d.htab; render(); return; }
   if (d.eval) { S.current = +d.eval; go('evaluate', { toast: '' }); return; }
   if (d.del) {
@@ -1136,7 +1288,7 @@ document.addEventListener('click', e => {
   if (S.confirmDel) S.confirmDel = null;
   if (d.lvl) { S.level = d.lvl; S.formErr = ''; render(); return; }
   if (d.srclvl) { S.srcLevel = d.srclvl; S.srcLevelSource = 'given'; S.formErr = ''; render(); return; }
-  if (d.estimate && S.file && !S.estimating) {
+  if (d.estimate && isAdmin() && S.file && !S.estimating) {
     S.estimate = null; S.formErr = '';
     if (!judgeReady()) { S.srcLevel = 'Unknown'; S.srcLevelSource = 'unknown'; render(); return; }
     S.estimating = true; render();
@@ -1144,7 +1296,9 @@ document.addEventListener('click', e => {
       .catch(err => { S.estimate = { error: err.message }; S.srcLevel = 'Unknown'; S.srcLevelSource = 'unknown'; }).finally(() => { S.estimating = false; render(); });
     return;
   }
-  if (d.resume) { S.current = +d.resume; S.animate = true; go('adapt', { toast: '' }); return; }
+  if (d.reopen && isAdmin()) { const t = S.tasks.find(x => x.id === +d.reopen); if (t && t.status === 'done') { t.status = 'adapting'; t.reopenedAt = new Date().toISOString(); S.current = t.id; S.animate = true; go('adapt', { toast: 'Task reopened: change it, then validate it again for the corpus.' }); } return; }
+  if (d.viewdone) { S.current = +d.viewdone; S.animate = true; go('adapt', { toast: '', viewOnly: true }); return; }
+  if (d.resume && adaptOpen()) { S.current = +d.resume; S.animate = true; go('adapt', { toast: '' }); return; }
   if (d.rate && t && t.status === 'to-evaluate') {
     const val = isNaN(+d.val) ? d.val : +d.val, r = t.ev.r;
     r[d.rate] = val;
@@ -1154,11 +1308,12 @@ document.addEventListener('click', e => {
   if (d.regv && t) { t.ev.reg[d.regv] = t.ev.reg[d.regv] === d.val ? '' : d.val; render(); return; }
   if (d.best && t && t.status === 'to-evaluate' && isComplete(t)) { t.ev.best = d.best; t.ev.bestManual = true; S.err = ''; render(); return; }
   if (d.validateEval && t) {
-    const need = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'Ad', 'Bd'];
-    if (need.some(k => t.ev.r[k] === undefined) || !t.ev.best) { S.err = 'Rate both versions and choose the better one first.'; render(); return; }
+    const need = t.single ? ['A1', 'A2', 'A3', 'Ad'] : ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'Ad', 'Bd'];
+    if (t.single && isComplete(t)) t.ev.best = 'A';
+    if (need.some(k => t.ev.r[k] === undefined) || !t.ev.best) { S.err = t.single ? 'Rate version A first.' : 'Rate both versions and choose the better one first.'; render(); return; }
     t.status = 'adapting'; t.ev.validatedAt = new Date().toISOString(); t.ev.blind = !(isAdmin() && t.A.model); S.animate = true; go('adapt', { toast: '' }); return;
   }
-  if (d.final && t && t.status === 'adapting') { ensureEdits(t); t.finalSide = d.final; S.yourErr = ''; render(); return; }
+  if (d.final && t && t.status === 'adapting' && !(t.single && d.final === 'B')) { ensureEdits(t); t.finalSide = d.final; S.yourErr = ''; render(); return; }
   if (d.restore && t && t.status === 'adapting') { ensureEdits(t); t.edit[d.restore] = t[d.restore].text; render(); return; }
   if (d.corpus && t) {
     ensureEdits(t);
@@ -1187,12 +1342,18 @@ document.addEventListener('click', e => {
     download(`adapt-cefr-results-${S.settings.annotator.trim().replace(/[^\w-]+/g, '_')}-${stamp()}.json`, JSON.stringify(rf, null, 2), 'application/json'); return;
   }
   if (d.proflv) { S.profLevel = d.proflv; S.profOpen = true; render(); return; }
-  if (d.profsave) { const v = saveProfiles(S.profDraft); if (v) S.toast = `Level profiles saved as ${v}.`; S.profOpen = true; render(); return; }
-  if (d.profdiscard) { S.profDraft = null; S.profErr = ''; S.profOpen = true; render(); return; }
-  if (d.profreset) { S.profDraft = JSON.parse(JSON.stringify(PROFILES)); S.profErr = ''; S.profOpen = true; render(); return; }
-  if (d.psave) { const v = savePrompts(S.promptDraft); if (v) S.toast = `Prompt saved as ${v}.`; S.promptOpen = true; render(); return; }
-  if (d.pdiscard) { S.promptDraft = null; S.promptErr = ''; S.promptOpen = true; render(); return; }
-  if (d.preset) { S.promptDraft = Object.assign({}, DEFAULT_PROMPTS[S.settings.language]); S.promptErr = ''; S.promptOpen = true; render(); return; }
+  if (d.profsave && isAdmin()) { const v = saveProfiles(S.profDraft); if (v) S.toast = `Level profiles saved as ${v}.`; S.profOpen = true; render(); return; }
+  if (d.profdiscard && isAdmin()) { S.profDraft = null; S.profErr = ''; S.profOpen = true; render(); return; }
+  if (d.profreset && isAdmin()) { S.profDraft = JSON.parse(JSON.stringify(PROFILES)); S.profErr = ''; S.profOpen = true; render(); return; }
+  if (d.psave && isAdmin()) { const v = savePrompts(S.promptDraft); if (v) S.toast = `Prompt saved as ${v}.`; S.promptOpen = true; render(); return; }
+  if (d.pdiscard && isAdmin()) { S.promptDraft = null; S.promptErr = ''; S.promptOpen = true; render(); return; }
+  if (d.preset && isAdmin()) { S.promptDraft = Object.assign({}, DEFAULT_PROMPTS[S.settings.language]); S.promptErr = ''; S.promptOpen = true; render(); return; }
+  if (d.cfgsave) { download(`adapt-cefr-config-${stamp()}.json`, JSON.stringify(configFile(), null, 2), 'application/json'); S.cfgErr = false; S.cfgMsg = 'Configuration saved, API keys included: keep the file private.'; render(); return; }
+  if (d.cfgforget) {
+    if (!S.confirmForget) { S.confirmForget = true; render(); return; }
+    forgetConfig(); S.confirmForget = false; S.cfgErr = false; S.cfgMsg = 'Configuration forgotten: keys erased, models and settings back to default. Data and prompt kept.'; render(); return;
+  }
+  if (S.confirmForget) { S.confirmForget = false; render(); }
   if (d.savekeys) { S.keysSaved = true; saveKeys(); S.toast = 'Keys saved in this browser.'; render(); return; }
   if (d.forgetkeys) { S.keysSaved = false; S.keys = {}; try { localStorage.removeItem(LS_KEYS); } catch (e) { /* nothing stored */ } S.toast = 'Keys deleted from this browser.'; render(); return; }
   if (d.backup) { download(`adapt-cefr-backup-${stamp()}.json`, JSON.stringify(snapshot(), null, 2), 'application/json'); return; }
@@ -1215,11 +1376,14 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'themeOther') { S.themeOther = e.target.value; S.formErr = ''; return; }
+  if (e.target.id === 'audienceOther') { S.audienceOther = e.target.value; S.formErr = ''; return; }
   if (e.target.id === 'typeOther') { S.typeOther = e.target.value; S.formErr = ''; return; }
+  if (e.target.id === 'srcEdit' && S.file) { S.file.text = e.target.value; S.file.edited = true; S.file.words = e.target.value.trim() ? e.target.value.trim().split(/\s+/).length : 0; const w = $('srcWords'); if (w) w.textContent = S.file.words; S.formErr = ''; return; }
   if (e.target.id === 'situation') { S.situation = e.target.value; S.formErr = ''; return; }
   if (e.target.id === 'annotator') { S.settings.annotator = e.target.value; save(); return; }
   if (e.target.dataset.mv !== undefined) { const m = S.settings.models[+e.target.dataset.mv]; m.modelId = e.target.value.trim(); if (m.priceAuto) { m.priceIn = m.priceOut = ''; m.priceAuto = false; const i = e.target.dataset.mv; ['in', 'out'].forEach(k => { const f = document.querySelector(`[data-price${k}="${i}"]`); if (f) f.value = ''; }); } save(); return; }
   if (e.target.dataset.pricein !== undefined || e.target.dataset.priceout !== undefined) { const isIn = e.target.dataset.pricein !== undefined, m = S.settings.models[+(isIn ? e.target.dataset.pricein : e.target.dataset.priceout)]; m[isIn ? 'priceIn' : 'priceOut'] = e.target.value.trim().replace(',', '.'); m.priceAuto = false; e.target.style.color = ''; save(); return; }
+  if (e.target.id === 'rpIn') { const v = parseFloat(e.target.value.replace(',', '.')); if (!isNaN(v) && v >= 1 && v <= 2) { S.settings.repeatPenalty = v; save(); } return; }
   if (e.target.id === 'tempIn') { const v = parseFloat(e.target.value); if (!isNaN(v) && v >= 0 && v <= 2) { S.settings.temperature = v; save(); } return; }
   if (e.target.dataset.prof) {
     const k = e.target.dataset.prof, num = PROF_NUM.some(x => x[0] === k);
@@ -1227,10 +1391,10 @@ document.addEventListener('input', e => {
     const changed = JSON.stringify(S.profDraft) !== JSON.stringify(activeProfiles());
     document.querySelectorAll('[data-profsave],[data-profdiscard]').forEach(b => { b.disabled = !changed; }); return;
   }
-  if (e.target.dataset.pf) {
+  if (e.target.dataset.pf && isAdmin()) {
     S.promptDraft[e.target.dataset.pf] = e.target.value; S.promptErr = '';
     const changed = PROMPT_FIELDS.some(([k]) => S.promptDraft[k] !== currentPrompts()[k]);
-    document.querySelectorAll('[data-psave],[data-pdiscard]').forEach(b => { b.disabled = !changed; }); return;
+    document.querySelectorAll('[data-psave],[data-pdiscard],[data-pmsave]').forEach(b => { b.disabled = !changed; }); return;
   }
   if (e.target.dataset.mk !== undefined) { S.keys[S.settings.models[+e.target.dataset.mk].model] = e.target.value; saveKeys(); return; }
   const t = cur(); if (!t) return;
@@ -1257,6 +1421,17 @@ document.addEventListener('change', e => {
     e.target.value = ''; return;
   }
   if (e.target.id === 'corpusLang') { S.settings.language = e.target.value; S.promptDraft = null; S.profDraft = null; render(); return; }
+  if (e.target.id === 'cfgIn' && e.target.files[0]) {
+    const f = e.target.files[0], r = new FileReader();
+    r.onload = () => {
+      let d = null, errs;
+      try { d = JSON.parse(String(r.result)); errs = checkConfig(d); } catch (err) { errs = ['the file is not valid JSON']; }
+      if (errs.length) { S.cfgErr = true; S.cfgMsg = `Configuration not loaded, nothing changed: ${errs[0]}${errs.length > 1 ? ` (+${errs.length - 1} other error${errs.length > 2 ? 's' : ''})` : ''}.`; }
+      else { applyConfig(d); S.cfgErr = false; S.cfgMsg = `Configuration loaded from ${f.name}.`; }
+      render();
+    };
+    r.readAsText(f); e.target.value = ''; return;
+  }
   if (e.target.id === 'restoreIn' && e.target.files[0]) {
     const r = new FileReader();
     r.onload = () => {
@@ -1268,6 +1443,7 @@ document.addEventListener('change', e => {
     r.readAsText(e.target.files[0]); return;
   }
   if (e.target.id === 'theme') { S.theme = e.target.value; S.formErr = ''; render(); return; }
+  if (e.target.id === 'audience') { S.audience = e.target.value; S.formErr = ''; render(); return; }
   if (e.target.id === 'type') { S.type = e.target.value; S.formErr = ''; render(); return; }
   if (e.target.id === 'fileIn' && e.target.files[0]) {
     const f = e.target.files[0], r = new FileReader();
@@ -1277,6 +1453,8 @@ document.addEventListener('change', e => {
   const t = cur(); if (!t) return;
   if (e.target.dataset.errv) { const v = e.target.dataset.errv, arr = t.ev.err[v]; if (e.target.checked) arr.push(e.target.value); else arr.splice(arr.indexOf(e.target.value), 1); render(); }
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.pModal) { S.pModal = null; S.promptDraft = null; S.promptErr = ''; render(); } });
+document.addEventListener('mousedown', e => { if (e.target && e.target.dataset && e.target.dataset.pmbackdrop && S.pModal) { S.pModal = null; S.promptDraft = null; S.promptErr = ''; render(); } });
 window.addEventListener('pagehide', () => { clearTimeout(saveTimer); persist(); });
 document.addEventListener('toggle', e => { if (e.target.id === 'promptBox') S.promptOpen = e.target.open; if (e.target.id === 'profBox') S.profOpen = e.target.open; }, true);
 boot();
