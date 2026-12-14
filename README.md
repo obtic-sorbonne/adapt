@@ -9,6 +9,8 @@ Two language models write two versions (A and B) of the same text from the same 
 ## Use it
 
 - **Online**: open the GitHub Pages address of this repository (see *Deploy* below).
+
+
   👉 Live demo: https://obtic-sorbonne.github.io/adapt/
 
 - **Offline**: download `index.html` and open it in a recent browser (Chrome, Firefox, Edge, Safari). No installation, no server.
