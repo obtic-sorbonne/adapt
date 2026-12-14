@@ -38,29 +38,6 @@ Generators and judge are reached through **OpenRouter** (one key), direct APIs o
 - **API keys** stay in memory for the session unless you save the configuration. A saved configuration file contains the keys **in clear text**: never commit it, never share it. `.gitignore` excludes these files.
 - For annotators, give each person their own OpenRouter key with a spending limit, so it can be revoked.
 
-## Corpus sources
-
-- **Calibration** (internal only): 30 to 60 already graded FLE texts.
-- **Shareable corpus**: free sources (Gallica, Wikipedia, Vikidia, Creative Commons press).
-- Texts under copyright are not part of this repository (keep them in `corpus-private/`, which is ignored).
-
-## Deploy on GitHub Pages
-
-1. Create the repository on GitHub and push this folder to the `main` branch.
-2. In the repository: **Settings → Pages → Source: GitHub Actions**.
-3. The workflow in `.github/workflows/pages.yml` publishes `index.html` at each push. The address appears in Settings → Pages.
-
-Each address has its own browser storage: data entered in the local file is not visible on the online version, and the reverse. Use backups to move data.
-
-## Repository content
-
-```
-index.html                    the whole application (HTML, CSS, JavaScript)
-README.md                     this file
-.gitignore                    excludes keys, backups, results and private texts
-.github/workflows/pages.yml   publication on GitHub Pages
-```
-
 ## Licence
+MIT © 2026 Motasem Alrahabi
 
-To be chosen by the author before publication.
